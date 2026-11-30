@@ -3173,10 +3173,6 @@ fn execute_component_render(
             "formal component render must be an uncurried named function",
         )));
     }
-    let part_styles = component_part_styles(&invocation.props);
-    let recipe_props = invocation.retained_props.clone();
-    let declared_key = invocation.key.clone();
-    let render_recipe = render.clone();
     let (path, caller_context) = reserve_component_path(call, &component, &invocation, active)?;
     if let Some(node) = try_reuse_component_subtree(
         active,
@@ -3188,6 +3184,8 @@ fn execute_component_render(
     )? {
         return Ok(node);
     }
+    let part_styles = component_part_styles(&invocation.props);
+    let render_recipe = render.clone();
     let native_context = crate::invocation::ScriptInvocationContext::capture_retained(call);
     let caller_binding = factory_binding(active, &caller_context)
         .unwrap_or_else(|| caller_component_binding(call, &caller_context));
@@ -3212,7 +3210,13 @@ fn execute_component_render(
         active,
     )?;
     let recipe_component_context = context.clone();
-    let result = render.call_within_context::<UiNode>(call, (context, invocation.props));
+    let crate::ComponentInvocation {
+        key: declared_key,
+        props: invocation_props,
+        retained_props: recipe_props,
+        ..
+    } = invocation;
+    let result = render.call_within_context::<UiNode>(call, (context, invocation_props));
     if result.is_err() {
         record_component_render_failure(active, &path);
     }
@@ -3609,18 +3613,18 @@ fn resolve_component_invocation(
     id: ImmutableString,
     props: Map,
     generation: ScriptGeneration,
-) -> Result<(crate::ComponentDefinition, crate::ComponentInvocation), Box<EvalAltResult>> {
+) -> Result<(Arc<crate::ComponentDefinition>, crate::ComponentInvocation), Box<EvalAltResult>> {
     let id: String = id.into();
     let id =
         ModuleId::parse(id).map_err(|error| Box::new(component_render_error(error.to_string())))?;
-    let registry = exports
-        .snapshot()
-        .map_err(|error| Box::new(component_render_error(error.to_string())))?;
-    let component = registry.get(&id).cloned().ok_or_else(|| {
-        Box::new(component_render_error(format!(
-            "component `{id}` is not exported"
-        )))
-    })?;
+    let component = exports
+        .get(&id)
+        .map_err(|error| Box::new(component_render_error(error.to_string())))?
+        .ok_or_else(|| {
+            Box::new(component_render_error(format!(
+                "component `{id}` is not exported"
+            )))
+        })?;
     let key = props.get("key").and_then(|value| {
         value
             .is::<ImmutableString>()
@@ -5162,31 +5166,31 @@ fn bind_component_callback_value(
         crate::ValueSchema::Array { items, .. }
             if schema_contains_callback(items) && value.is::<Array>() =>
         {
-            let mut values = value.clone_cast::<Array>();
-            for value in &mut values {
-                bind_component_callback_value(items, value, binding);
+            if let Some(mut values) = value.write_lock::<Array>() {
+                for value in values.iter_mut() {
+                    bind_component_callback_value(items, value, binding);
+                }
             }
-            *value = Dynamic::from_array(values);
         }
         crate::ValueSchema::Map {
             values: item_schema,
         } if schema_contains_callback(item_schema) && value.is::<Map>() => {
-            let mut values = value.clone_cast::<Map>();
-            for value in values.values_mut() {
-                bind_component_callback_value(item_schema, value, binding);
-            }
-            *value = Dynamic::from_map(values);
-        }
-        crate::ValueSchema::Object { fields, .. } if value.is::<Map>() => {
-            let mut values = value.clone_cast::<Map>();
-            for (name, field) in fields {
-                if schema_contains_callback(&field.schema)
-                    && let Some(value) = values.get_mut(name.as_str())
-                {
-                    bind_component_callback_value(&field.schema, value, binding);
+            if let Some(mut values) = value.write_lock::<Map>() {
+                for value in values.values_mut() {
+                    bind_component_callback_value(item_schema, value, binding);
                 }
             }
-            *value = Dynamic::from_map(values);
+        }
+        crate::ValueSchema::Object { fields, .. } if value.is::<Map>() => {
+            if let Some(mut values) = value.write_lock::<Map>() {
+                for (name, field) in fields {
+                    if schema_contains_callback(&field.schema)
+                        && let Some(value) = values.get_mut(name.as_str())
+                    {
+                        bind_component_callback_value(&field.schema, value, binding);
+                    }
+                }
+            }
         }
         _ => {}
     }
@@ -5251,66 +5255,59 @@ fn bind_component_node_value(
         crate::ValueSchema::Array { items, .. }
             if schema_contains_node(items) && value.is::<Array>() =>
         {
-            let mut values = value.clone_cast::<Array>();
-            for value in &mut values {
-                bind_component_node_value(items, value, binding);
+            if let Some(mut values) = value.write_lock::<Array>() {
+                for value in values.iter_mut() {
+                    bind_component_node_value(items, value, binding);
+                }
             }
-            *value = Dynamic::from_array(values);
         }
         crate::ValueSchema::Map {
             values: item_schema,
         } if schema_contains_node(item_schema) && value.is::<Map>() => {
-            let mut values = value.clone_cast::<Map>();
-            for value in values.values_mut() {
-                bind_component_node_value(item_schema, value, binding);
-            }
-            *value = Dynamic::from_map(values);
-        }
-        crate::ValueSchema::Object { fields, .. } if value.is::<Map>() => {
-            let mut values = value.clone_cast::<Map>();
-            for (name, field) in fields {
-                if schema_contains_node(&field.schema)
-                    && let Some(value) = values.get_mut(name.as_str())
-                {
-                    bind_component_node_value(&field.schema, value, binding);
+            if let Some(mut values) = value.write_lock::<Map>() {
+                for value in values.values_mut() {
+                    bind_component_node_value(item_schema, value, binding);
                 }
             }
-            *value = Dynamic::from_map(values);
+        }
+        crate::ValueSchema::Object { fields, .. } if value.is::<Map>() => {
+            if let Some(mut values) = value.write_lock::<Map>() {
+                for (name, field) in fields {
+                    if schema_contains_node(&field.schema)
+                        && let Some(value) = values.get_mut(name.as_str())
+                    {
+                        bind_component_node_value(&field.schema, value, binding);
+                    }
+                }
+            }
         }
         _ => {}
     }
 }
 
 fn hydrate_replayed_node_value(value: &mut Dynamic) {
-    if value.is::<UiNode>() {
-        let mut node = value.clone_cast::<UiNode>();
+    if let Some(mut node) = value.write_lock::<UiNode>() {
         node.hydrate_component_subtrees();
-        *value = Dynamic::from(node);
-    } else if value.is::<Array>() {
-        let mut values = value.clone_cast::<Array>();
-        for value in &mut values {
+    } else if let Some(mut values) = value.write_lock::<Array>() {
+        for value in values.iter_mut() {
             hydrate_replayed_node_value(value);
         }
-        *value = Dynamic::from_array(values);
-    } else if value.is::<Map>() {
-        let mut values = value.clone_cast::<Map>();
+    } else if let Some(mut values) = value.write_lock::<Map>() {
         for value in values.values_mut() {
             hydrate_replayed_node_value(value);
         }
-        *value = Dynamic::from_map(values);
     }
 }
 
 fn component_part_styles(props: &Map) -> BTreeMap<String, crate::Style> {
-    props
-        .get("part_styles")
-        .filter(|value| value.is::<Map>())
-        .map_or_default(Dynamic::clone_cast::<Map>)
-        .into_iter()
+    let Some(map) = props.get("part_styles").and_then(Dynamic::read_lock::<Map>) else {
+        return BTreeMap::new();
+    };
+    map.iter()
         .filter_map(|(name, value)| {
             value
-                .is::<crate::Style>()
-                .then(|| (name.to_string(), value.cast::<crate::Style>()))
+                .read_lock::<crate::Style>()
+                .map(|style| (name.to_string(), style.clone()))
         })
         .collect()
 }

@@ -263,7 +263,7 @@ pub(crate) fn decode_component_styles(
                 decoded.insert(part.to_string(), Variable::Fixed(style));
             } else if let Some(table) =
                 crate::theme_source::try_decode_style_env_table(&value, &format!("{id}.{part}"))
-                    .map_err(|reason| ComponentStyleError::Script(reason))?
+                    .map_err(ComponentStyleError::Script)?
             {
                 decoded.insert(part.to_string(), Variable::ByEnv(table));
             } else {

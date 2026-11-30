@@ -6855,13 +6855,13 @@ fn width_may_move(node: &UiNode) -> bool {
                 std::iter::once(&state.base)
                     .chain(
                         [
-                            &state.hover,
-                            &state.active,
-                            &state.focus,
-                            &state.group_focus,
-                            &state.group_hover,
-                            &state.focus_within,
-                            &state.disabled,
+                            state.hover.as_deref(),
+                            state.active.as_deref(),
+                            state.focus.as_deref(),
+                            state.group_focus.as_deref(),
+                            state.group_hover.as_deref(),
+                            state.focus_within.as_deref(),
+                            state.disabled.as_deref(),
                         ]
                         .into_iter()
                         .flatten(),
@@ -6874,13 +6874,13 @@ fn width_may_move(node: &UiNode) -> bool {
             .keys()
             .any(|key| key.starts_with("layout_motion"))
         || [
-            &style.hover,
-            &style.active,
-            &style.focus,
-            &style.group_focus,
-            &style.group_hover,
-            &style.focus_within,
-            &style.disabled,
+            style.hover.as_deref(),
+            style.active.as_deref(),
+            style.focus.as_deref(),
+            style.group_focus.as_deref(),
+            style.group_hover.as_deref(),
+            style.focus_within.as_deref(),
+            style.disabled.as_deref(),
         ]
         .into_iter()
         .flatten()
@@ -8820,10 +8820,10 @@ impl NodePseudoPaint {
         repeat_pressed: bool,
     ) -> Self {
         let paint = |properties: Option<&StyleProperties>| pseudo_paint(properties, colors);
-        let mut hover = paint(style.hover.as_ref());
-        let active = paint(style.active.as_ref());
+        let mut hover = paint(style.hover.as_deref());
+        let active = paint(style.active.as_deref());
         let focus = focus_indicators.then(|| {
-            let mut focus = paint(style.focus.as_ref());
+            let mut focus = paint(style.focus.as_deref());
             if focus.border.is_none()
                 && style.base.focus_ring.is_none()
                 && style
@@ -10472,7 +10472,8 @@ mod tests {
             .unwrap()
             .font_weight(650)
             .unwrap()
-            .base;
+            .base
+            .clone();
         resolve_typography_role(&mut style, &TypographyResolver);
         assert_eq!(style.font_family.as_deref(), Some("JetBrains Mono"));
         assert_eq!(
@@ -10746,7 +10747,7 @@ mod tests {
 
     #[test]
     fn optional_width_override_activates_fixed_layout_only_when_present() {
-        let mut base = Style::new().flex_shrink_weight(4.0).unwrap().base;
+        let mut base = Style::new().flex_shrink_weight(4.0).unwrap().base.clone();
         base.flex_basis = Some(Length::Relative(0.0).into());
         base.flex_grow_weight = Some(2.0);
         apply_signal_style(&mut base, &NodeSignalValues::default());

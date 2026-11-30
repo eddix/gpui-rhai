@@ -632,7 +632,7 @@ pub struct SignalStyle {
 pub struct UiNodeData {
     kind: UiNodeKind,
     key: Option<NodeKey>,
-    style: Rc<Style>,
+    style: Style,
     part_styles: BTreeMap<String, Style>,
     source: Option<SourceLocation>,
     component_root: Option<ComponentInstancePath>,
@@ -658,11 +658,8 @@ pub struct UiNodeData {
     component_snapshot: Option<ComponentOwnedSnapshotRef>,
 }
 
-fn default_node_style() -> Rc<Style> {
-    thread_local! {
-        static STYLE: Rc<Style> = Rc::new(Style::new());
-    }
-    STYLE.with(Rc::clone)
+fn default_node_style() -> Style {
+    Style::new()
 }
 
 #[derive(Clone, Default)]
@@ -747,7 +744,7 @@ impl PartialEq for ComponentOwnedSnapshotRef {
 #[derive(Clone, Debug, PartialEq)]
 enum NodePresentationMutation {
     Key(NodeKey),
-    Style(Rc<Style>),
+    Style(Style),
     PartStyles(Rc<BTreeMap<String, Style>>),
     Signal(crate::SignalProperty, crate::NativeSignal),
     SignalStyle(Rc<SignalStyle>),
@@ -776,7 +773,7 @@ impl NodePresentationMutation {
     fn apply(&self, node: &mut UiNode) {
         match self {
             Self::Key(key) => node.key = Some(key.clone()),
-            Self::Style(style) => Rc::make_mut(&mut node.style).merge_in_place(style),
+            Self::Style(style) => node.style.merge_in_place(style),
             Self::PartStyles(styles) => node.part_styles.extend(styles.as_ref().clone()),
             Self::Signal(property, signal) => {
                 node.signal_bindings.insert(*property, signal.clone());
@@ -1458,7 +1455,7 @@ impl UiNode {
 
     #[must_use]
     pub fn with_style(mut self, style: &Style) -> Self {
-        self.apply_presentation_mutation(NodePresentationMutation::Style(Rc::new(style.clone())));
+        self.apply_presentation_mutation(NodePresentationMutation::Style(style.clone()));
         self
     }
 
@@ -1466,7 +1463,7 @@ impl UiNode {
     /// not be replayed over a later component render. Retained identity stays
     /// unchanged; this copy exists only for native element construction.
     pub(crate) fn with_render_style_defaults(mut self, defaults: Style) -> Self {
-        self.style = Rc::new(defaults.merged(self.style()));
+        self.style = defaults.merged(self.style());
         self
     }
 
@@ -2614,7 +2611,7 @@ impl UiNode {
         ghost
             .attributes
             .insert("motion_ghost".to_owned(), UiValue::Bool(true));
-        let style = &mut Rc::make_mut(&mut ghost.style).base;
+        let style = &mut ghost.style.base;
         style.hit_test = None;
         style.cursor = None;
         if root {
@@ -2940,7 +2937,7 @@ impl UiNode {
                 let mut width = Style::new();
                 width.base.width = Some(crate::Length::Pixels(plan.extent).into());
                 width.base.flex_shrink = Some(false);
-                Rc::make_mut(&mut child.style).merge_in_place(&width);
+                child.style.merge_in_place(&width);
             }
         }
     }
@@ -2950,7 +2947,7 @@ impl UiNode {
             return;
         }
         if let Some(width) = self.table_column.and_then(|index| plan.widths.get(index)) {
-            let style = Rc::make_mut(&mut self.style);
+            let style = &mut self.style;
             style.base.width = Some(crate::Length::Pixels(*width).into());
             style.base.min_width = style.base.width;
             style.base.max_width = style.base.width;
@@ -5052,7 +5049,7 @@ mod tests {
     #[test]
     fn node_styles_share_immutable_snapshots_and_mutate_without_aliasing() {
         let empty = UiNode::text("empty");
-        assert!(Rc::ptr_eq(&empty.style, &UiNode::text("other").style));
+        assert!(empty.style.ptr_eq(&UiNode::text("other").style));
         let original = empty.with_style(
             &Style::new()
                 .opacity(0.25)
@@ -5060,7 +5057,7 @@ mod tests {
                 .inset_start(crate::SignedLength::pixels(-4.0).unwrap()),
         );
         let shared = original.clone();
-        assert!(Rc::ptr_eq(&original.style, &shared.style));
+        assert!(original.style.ptr_eq(&shared.style));
         let changed = shared.with_style(
             &Style::new()
                 .opacity(0.75)

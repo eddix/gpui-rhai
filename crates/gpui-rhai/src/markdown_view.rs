@@ -874,7 +874,11 @@ impl Paint {
             .part("inline_code")
             .base
             .font_family
-            .map_or_else(|| self.mono.clone(), SharedString::from);
+            .as_deref()
+            .map_or_else(
+                || self.mono.clone(),
+                |family| SharedString::from(family.to_owned()),
+            );
         let code_fonts = text
             .marks
             .iter()

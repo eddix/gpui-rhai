@@ -1589,9 +1589,9 @@ impl CustomType for CanvasScene {
                 |scene: &mut Self, route: CanvasCommand, limit: Dynamic, paint: crate::Style| {
                     let mut scene = scene.clone();
                     let limit = number("threshold_bands.limit", &limit)?;
-                    if let Some(fill) = paint.base.background {
+                    if let Some(fill) = paint.base.background.as_deref() {
                         scene
-                            .with_threshold_bands(&route, limit, *fill)
+                            .with_threshold_bands(&route, limit, fill.clone())
                             .map_err(|error| Box::new(canvas_runtime_error(&error)))
                     } else {
                         scene.threshold_bands = None;
@@ -2419,18 +2419,21 @@ fn canvas_gradient_path(
     canvas_path(key, segments, Some(CanvasFill::LinearGradient(fill)), None)
 }
 
+#[allow(clippy::needless_pass_by_value)]
 fn canvas_style_fill_path(
     key: ImmutableString,
     segments: Array,
     style: crate::Style,
 ) -> Result<CanvasCommand, Box<EvalAltResult>> {
-    canvas_path(key, segments, Some(fill_from_style(style)?), None)
+    canvas_path(key, segments, Some(fill_from_style(&style)?), None)
 }
 
-fn fill_from_style(style: crate::Style) -> Result<CanvasFill, Box<EvalAltResult>> {
-    Ok(match style.base.background.map(|fill| *fill) {
-        Some(crate::BackgroundFill::Solid(paint)) => CanvasFill::Solid(paint),
-        Some(crate::BackgroundFill::LegacyLinear(paint)) => CanvasFill::LinearGradient(paint),
+fn fill_from_style(style: &crate::Style) -> Result<CanvasFill, Box<EvalAltResult>> {
+    Ok(match style.base.background.as_deref() {
+        Some(crate::BackgroundFill::Solid(paint)) => CanvasFill::Solid(paint.clone()),
+        Some(crate::BackgroundFill::LegacyLinear(paint)) => {
+            CanvasFill::LinearGradient(paint.clone())
+        }
         Some(crate::BackgroundFill::Layers(_)) => {
             return Err(Box::new(canvas_runtime_error(
                 &CanvasError::UnsupportedStyleFill,
@@ -2489,7 +2492,7 @@ fn canvas_morph_fill_path(
         )));
     }
     let fill = if paint.is::<crate::Style>() {
-        fill_from_style(paint.cast::<crate::Style>())?
+        fill_from_style(&paint.cast::<crate::Style>())?
     } else if paint.is::<LinearGradientSpec>() {
         CanvasFill::LinearGradient(paint.cast::<LinearGradientSpec>())
     } else {

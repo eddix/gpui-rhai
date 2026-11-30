@@ -1037,11 +1037,11 @@ fn assert_no_font_weight(node: &gpui_rhai::UiNode) {
     let style = node.style();
     for state in [
         Some(&style.base),
-        style.hover.as_ref(),
-        style.active.as_ref(),
-        style.focus.as_ref(),
-        style.group_focus.as_ref(),
-        style.disabled.as_ref(),
+        style.hover.as_deref(),
+        style.active.as_deref(),
+        style.focus.as_deref(),
+        style.group_focus.as_deref(),
+        style.disabled.as_deref(),
     ]
     .into_iter()
     .flatten()
@@ -1864,11 +1864,9 @@ fn icon_button_owns_a_square_target_and_selected_icon_state() {
     );
     assert_eq!(root.attributes().get("pressed"), Some(&UiValue::Bool(true)));
     // A selected ghost IconButton fills its square with the selection block.
-    let Some(selected) = theme
-        .tokens
-        .token("button.selected")
-        .and_then(|value| value.resolve_style(&gpui_rhai::Environment::EMPTY, &theme.tokens.environment))
-    else {
+    let Some(selected) = theme.tokens.token("button.selected").and_then(|value| {
+        value.resolve_style(&gpui_rhai::Environment::EMPTY, &theme.tokens.environment)
+    }) else {
         panic!("selected button recipe");
     };
     assert_eq!(root.style().base.background, selected.base.background);

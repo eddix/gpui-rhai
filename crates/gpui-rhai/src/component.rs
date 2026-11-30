@@ -171,24 +171,22 @@ impl ComponentDefinition {
             }
         }
 
-        ValueSchema::object(self.schema.props.clone())
-            .validate(&Dynamic::from_map(props.clone()))
-            .map_err(|source| ComponentError::InvalidProps {
+        ValueSchema::validate_object_map(&self.schema.props, &props).map_err(|source| {
+            ComponentError::InvalidProps {
                 component: self.metadata.id.clone(),
                 source,
-            })?;
+            }
+        })?;
 
-        if let Some(part_styles) = props.get("part_styles") {
-            let part_styles = part_styles.clone_cast::<Map>();
-            if let Some(part) = part_styles
+        if let Some(part_styles) = props.get("part_styles").and_then(Dynamic::read_lock::<Map>)
+            && let Some(part) = part_styles
                 .keys()
                 .find(|part| !self.schema.parts.contains(part.as_str()))
-            {
-                return Err(ComponentError::UnknownStylePart {
-                    component: self.metadata.id.clone(),
-                    part: part.to_string(),
-                });
-            }
+        {
+            return Err(ComponentError::UnknownStylePart {
+                component: self.metadata.id.clone(),
+                part: part.to_string(),
+            });
         }
 
         let retained_props =
@@ -518,7 +516,7 @@ pub enum ComponentPropConversionError {
 
 #[derive(Clone, Debug, Default)]
 pub struct ComponentRegistry {
-    components: BTreeMap<ModuleId, ComponentDefinition>,
+    components: BTreeMap<ModuleId, Arc<ComponentDefinition>>,
 }
 
 /// Collects definitions registered by `define_component` during module setup.
@@ -541,6 +539,16 @@ impl ComponentExportCollector {
             .lock()
             .map_err(|_| ComponentRegistryError::Poisoned)?
             .register(definition, RUNTIME_API_VERSION)
+    }
+
+    pub(crate) fn get(
+        &self,
+        id: &ModuleId,
+    ) -> Result<Option<Arc<ComponentDefinition>>, ComponentExportError> {
+        self.registry
+            .lock()
+            .map(|registry| registry.components.get(id).cloned())
+            .map_err(|_| ComponentExportError::Poisoned)
     }
 
     /// Clone the current exported-component registry.
@@ -603,7 +611,7 @@ impl ComponentRegistry {
     ) -> Result<(), ComponentRegistryError> {
         let id = definition.metadata.id.clone();
         if let Some(existing) = self.components.get(&id) {
-            return if existing == &definition {
+            return if existing.as_ref() == &definition {
                 Ok(())
             } else {
                 Err(ComponentRegistryError::Duplicate(id))
@@ -616,13 +624,13 @@ impl ComponentRegistry {
                 actual: runtime_api,
             });
         }
-        self.components.insert(id, definition);
+        self.components.insert(id, Arc::new(definition));
         Ok(())
     }
 
     #[must_use]
     pub fn get(&self, id: &ModuleId) -> Option<&ComponentDefinition> {
-        self.components.get(id)
+        self.components.get(id).map(Arc::as_ref)
     }
 
     #[must_use]
@@ -636,7 +644,9 @@ impl ComponentRegistry {
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&ModuleId, &ComponentDefinition)> {
-        self.components.iter()
+        self.components
+            .iter()
+            .map(|(id, definition)| (id, definition.as_ref()))
     }
 
     /// Resolve dependencies in installation order, dependencies first.

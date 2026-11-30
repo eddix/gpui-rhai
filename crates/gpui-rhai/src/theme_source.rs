@@ -232,6 +232,7 @@ fn first_env_leaf(value: &Dynamic, depth: usize) -> Option<Dynamic> {
     first_env_leaf(&first, depth - 1)
 }
 
+#[allow(clippy::too_many_lines)]
 fn decode_namespaced_value(value: Dynamic, path: &str) -> Result<ThemeTokenValue, ThemeError> {
     if value.is::<crate::Style>() {
         return Ok(ThemeTokenValue::Style(Box::new(Variable::Fixed(

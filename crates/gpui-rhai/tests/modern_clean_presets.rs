@@ -157,15 +157,16 @@ fn resolve_recipe_lengths(properties: &mut StyleProperties, theme: &ThemeVariant
 }
 
 fn resolved_recipe(mut style: Style, theme: &ThemeVariant) -> Style {
+    let data = &mut *style;
     for state in [
-        Some(&mut style.base),
-        style.hover.as_mut(),
-        style.active.as_mut(),
-        style.focus.as_mut(),
-        style.group_focus.as_mut(),
-        style.group_hover.as_mut(),
-        style.focus_within.as_mut(),
-        style.disabled.as_mut(),
+        Some(&mut data.base),
+        data.hover.as_deref_mut(),
+        data.active.as_deref_mut(),
+        data.focus.as_deref_mut(),
+        data.group_focus.as_deref_mut(),
+        data.group_hover.as_deref_mut(),
+        data.focus_within.as_deref_mut(),
+        data.disabled.as_deref_mut(),
     ]
     .into_iter()
     .flatten()
@@ -690,6 +691,7 @@ fn appearance_switch_keeps_geometry_and_type_but_design_switch_does_not() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn command_presets_keep_local_chrome_roles_and_original_soft_inks() {
     for &(name, source) in gpui_rhai_registry::BUNDLED_DESIGN_PRESET_SOURCES {
         let theme = preset(source);
@@ -697,7 +699,10 @@ fn command_presets_keep_local_chrome_roles_and_original_soft_inks() {
         let dark = name.contains("dark");
         let parts = theme
             .tokens
-            .resolve_component_styles(&ModuleId::parse("components/command").unwrap(), &Environment::EMPTY)
+            .resolve_component_styles(
+                &ModuleId::parse("components/command").unwrap(),
+                &Environment::EMPTY,
+            )
             .unwrap();
         let rule = |part: &str| resolved_recipe(parts[part].clone(), &theme);
         assert_eq!(
@@ -763,6 +768,7 @@ fn command_presets_keep_local_chrome_roles_and_original_soft_inks() {
         assert_eq!(
             rule("item")
                 .hover
+                .as_deref()
                 .unwrap()
                 .background
                 .as_deref()
@@ -798,7 +804,10 @@ fn command_presets_keep_glyph_and_logo_geometry_with_original_hint_ink() {
         let dark = name.contains("dark");
         let parts = theme
             .tokens
-            .resolve_component_styles(&ModuleId::parse("components/command").unwrap(), &Environment::EMPTY)
+            .resolve_component_styles(
+                &ModuleId::parse("components/command").unwrap(),
+                &Environment::EMPTY,
+            )
             .unwrap();
         let rule = |part: &str| resolved_recipe(parts[part].clone(), &theme);
         let rgba = |key: &str| theme.tokens.color(key).unwrap().as_rgba_hex();
@@ -848,7 +857,10 @@ fn table_presets_keep_their_own_surfaces_grid_and_header_action() {
         let dark = name.contains("dark");
         let parts = theme
             .tokens
-            .resolve_component_styles(&ModuleId::parse("components/table").unwrap(), &Environment::EMPTY)
+            .resolve_component_styles(
+                &ModuleId::parse("components/table").unwrap(),
+                &Environment::EMPTY,
+            )
             .unwrap();
         let rule = |part: &str| resolved_recipe(parts[part].clone(), &theme);
         assert_eq!(
@@ -1060,25 +1072,46 @@ fn design_axis_is_orthogonal_across_all_color_palettes() {
         ExecutionPhase::Event,
         BTreeMap::new(),
     );
-    assert_eq!(context.environment_value("design").as_deref(), Some("modern"));
     assert_eq!(
-        context.theme_token("design.name").unwrap().into_string().unwrap(),
+        context.environment_value("design").as_deref(),
+        Some("modern")
+    );
+    assert_eq!(
+        context
+            .theme_token("design.name")
+            .unwrap()
+            .into_string()
+            .unwrap(),
         "modern"
     );
     let modern_btn = context.theme_style("button.primary").unwrap();
     context.set_environment("design", "clean").unwrap();
-    assert_eq!(context.environment_value("design").as_deref(), Some("clean"));
     assert_eq!(
-        context.theme_token("design.name").unwrap().into_string().unwrap(),
+        context.environment_value("design").as_deref(),
+        Some("clean")
+    );
+    assert_eq!(
+        context
+            .theme_token("design.name")
+            .unwrap()
+            .into_string()
+            .unwrap(),
         "clean"
     );
     let clean_btn = context.theme_style("button.primary").unwrap();
     assert_ne!(modern_btn, clean_btn);
     // Switching palette preserves the orthogonal `design = clean` choice.
     context.set_theme("Default", "Light").unwrap();
-    assert_eq!(context.environment_value("design").as_deref(), Some("clean"));
     assert_eq!(
-        context.theme_token("design.name").unwrap().into_string().unwrap(),
+        context.environment_value("design").as_deref(),
+        Some("clean")
+    );
+    assert_eq!(
+        context
+            .theme_token("design.name")
+            .unwrap()
+            .into_string()
+            .unwrap(),
         "clean"
     );
 }

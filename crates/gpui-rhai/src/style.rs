@@ -1,4 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::ops::{Deref, DerefMut};
+use std::sync::{Arc, OnceLock};
 
 use crate::{BackgroundFill, LayeredGradient, PaintColor};
 use rhai::{
@@ -590,12 +592,10 @@ impl ColorValue {
                 base,
                 other,
                 weight,
-            } => Some(
-                base.resolve_with_mode(mode, lookup)?.mix_premultiplied(
-                    other.resolve_with_mode(mode, lookup)?,
-                    f64::from(*weight) / 1000.0,
-                ),
-            ),
+            } => Some(base.resolve_with_mode(mode, lookup)?.mix_premultiplied(
+                other.resolve_with_mode(mode, lookup)?,
+                f64::from(*weight) / 1000.0,
+            )),
             Self::Alpha { color, alpha } => color
                 .resolve_with_mode(mode, lookup)
                 .map(|color| color.with_alpha_factor(f64::from(*alpha) / 1000.0)),
@@ -2241,33 +2241,92 @@ fn merge_option<T>(base: &mut Option<T>, overlay: Option<T>) {
     }
 }
 
+/// Underlying style storage held copy-on-write inside [`Style`].
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct Style {
+pub struct StyleData {
     #[serde(default)]
     pub base: StyleProperties,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hover: Option<StyleProperties>,
+    pub hover: Option<Box<StyleProperties>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub active: Option<StyleProperties>,
+    pub active: Option<Box<StyleProperties>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub focus: Option<StyleProperties>,
+    pub focus: Option<Box<StyleProperties>>,
     /// Applies while the nearest focusable ancestor-or-self that declares a
     /// `focus` style has keyboard focus (a `tab_stop(false)` node passes
     /// ownership to its ancestors). Lets the mark of a compound control show
     /// focus.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group_focus: Option<StyleProperties>,
+    pub group_focus: Option<Box<StyleProperties>>,
     /// Paint (background, border, text color, opacity) that applies while the
     /// nearest ancestor declaring a `hover` style is hovered: a row's close
     /// button or actions that show when the pointer is over the row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub group_hover: Option<StyleProperties>,
+    pub group_hover: Option<Box<StyleProperties>>,
     /// Applies while the node or any descendant has keyboard focus, such as
     /// the frame of a field group around a native input.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub focus_within: Option<StyleProperties>,
+    pub focus_within: Option<Box<StyleProperties>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub disabled: Option<StyleProperties>,
+    pub disabled: Option<Box<StyleProperties>>,
+}
+
+fn empty_style_data() -> &'static Arc<StyleData> {
+    static EMPTY: OnceLock<Arc<StyleData>> = OnceLock::new();
+    EMPTY.get_or_init(|| Arc::new(StyleData::default()))
+}
+
+/// Shared copy-on-write style recipe passed through Rhai and retained UI nodes.
+#[derive(Clone)]
+pub struct Style(Arc<StyleData>);
+
+impl Default for Style {
+    fn default() -> Self {
+        Self(Arc::clone(empty_style_data()))
+    }
+}
+
+impl std::fmt::Debug for Style {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(formatter)
+    }
+}
+
+impl PartialEq for Style {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) || self.0 == other.0
+    }
+}
+
+impl Deref for Style {
+    type Target = StyleData;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl DerefMut for Style {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        Arc::make_mut(&mut self.0)
+    }
+}
+
+impl Serialize for Style {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.0.as_ref().serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Style {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let data = StyleData::deserialize(deserializer)?;
+        if data == *empty_style_data().as_ref() {
+            Ok(Self::default())
+        } else {
+            Ok(Self(Arc::new(data)))
+        }
+    }
 }
 
 impl Style {
@@ -2276,21 +2335,44 @@ impl Style {
         Self::default()
     }
 
+    pub(crate) fn is_default_empty(&self) -> bool {
+        Arc::ptr_eq(&self.0, empty_style_data())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn ptr_eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     #[must_use]
     pub fn merged(mut self, overlay: &Self) -> Self {
+        if overlay.is_default_empty() {
+            return self;
+        }
+        if self.is_default_empty() {
+            return overlay.clone();
+        }
         self.merge_in_place(overlay);
         self
     }
 
     pub(crate) fn merge_in_place(&mut self, overlay: &Self) {
-        self.base.merge(&overlay.base);
-        merge_pseudo(&mut self.hover, overlay.hover.as_ref());
-        merge_pseudo(&mut self.active, overlay.active.as_ref());
-        merge_pseudo(&mut self.focus, overlay.focus.as_ref());
-        merge_pseudo(&mut self.group_focus, overlay.group_focus.as_ref());
-        merge_pseudo(&mut self.group_hover, overlay.group_hover.as_ref());
-        merge_pseudo(&mut self.focus_within, overlay.focus_within.as_ref());
-        merge_pseudo(&mut self.disabled, overlay.disabled.as_ref());
+        if overlay.is_default_empty() {
+            return;
+        }
+        if self.is_default_empty() {
+            *self = overlay.clone();
+            return;
+        }
+        let target = Arc::make_mut(&mut self.0);
+        target.base.merge(&overlay.base);
+        merge_pseudo(&mut target.hover, overlay.hover.as_deref());
+        merge_pseudo(&mut target.active, overlay.active.as_deref());
+        merge_pseudo(&mut target.focus, overlay.focus.as_deref());
+        merge_pseudo(&mut target.group_focus, overlay.group_focus.as_deref());
+        merge_pseudo(&mut target.group_hover, overlay.group_hover.as_deref());
+        merge_pseudo(&mut target.focus_within, overlay.focus_within.as_deref());
+        merge_pseudo(&mut target.disabled, overlay.disabled.as_deref());
     }
 
     #[must_use]
@@ -3573,10 +3655,9 @@ fn deserialize_flex_shrink_weight<'de, D: Deserializer<'de>>(
     Ok(weight)
 }
 
-fn merge_pseudo(base: &mut Option<StyleProperties>, overlay: Option<&StyleProperties>) {
+fn merge_pseudo(base: &mut Option<Box<StyleProperties>>, overlay: Option<&StyleProperties>) {
     if let Some(overlay) = overlay {
-        base.get_or_insert_with(StyleProperties::default)
-            .merge(overlay);
+        base.get_or_insert_with(Box::default).merge(overlay);
     }
 }
 
@@ -5420,7 +5501,7 @@ mod tests {
             .eval("style().focus_ring(px(0),px(0),rgba(0))")
             .unwrap();
         assert_eq!(
-            style.merged(&clear).base.focus_ring.unwrap().width,
+            style.merged(&clear).base.focus_ring.as_ref().unwrap().width,
             super::Length::Pixels(0.0)
         );
         assert!(

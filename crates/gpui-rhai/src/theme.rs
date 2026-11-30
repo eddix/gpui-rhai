@@ -1162,13 +1162,13 @@ fn resolve_color_expressions(
         }
         stack.push(name.to_owned());
         let mut failure = None;
-        let value = expression.resolve_with_mode(mode, &mut |token: &str| {
-            match visit(token, mode, colors, resolved, stack) {
-                Ok(value) => value,
-                Err(error) => {
-                    failure.get_or_insert(error);
-                    None
-                }
+        let value = expression.resolve_with_mode(mode, &mut |token: &str| match visit(
+            token, mode, colors, resolved, stack,
+        ) {
+            Ok(value) => value,
+            Err(error) => {
+                failure.get_or_insert(error);
+                None
             }
         });
         stack.pop();
@@ -1532,12 +1532,12 @@ impl ThemeManager {
     /// Clear an application-level environment override so each theme's declared default applies.
     pub fn clear_environment(&mut self, name: &str) -> bool {
         let updated = self.environment.without(Symbol::intern(name));
-        if updated != self.environment {
+        if updated == self.environment {
+            false
+        } else {
             self.environment = updated;
             self.generation = self.generation.saturating_add(1);
             true
-        } else {
-            false
         }
     }
 
@@ -2752,6 +2752,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn by_mode_and_orthogonal_design_environment_resolve_and_round_trip() {
         let engine = engine();
         let base = load_token_base(
