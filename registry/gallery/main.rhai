@@ -236,6 +236,14 @@ fn choose_locale(ctx, value) {
     ctx.set_state("locale", value);
     ctx.set_locale(value);
 }
+fn locale_options() {
+    [
+        #{ value: "en", label: "English" },
+        #{ value: "zh-CN", label: "简体中文" },
+        #{ value: "ar", label: "العربية" },
+    ]
+}
+
 fn gallery_locales() {
     [
         #{ value: "en", label: "English", search: "English" },
@@ -305,11 +313,50 @@ fn groups() {
     ]
 }
 
-fn compare_page_title(a, b) {
-    let left = a.title.to_lower();
-    let right = b.title.to_lower();
-    if left < right { -1 } else if left > right { 1 }
-    else if a.id < b.id { -1 } else if a.id > b.id { 1 } else { 0 }
+fn group_positions() {
+    #{
+        "Foundations": 0,
+        "Buttons & Badges": 1,
+        "Inputs & Forms": 2,
+        "Navigation": 3,
+        "Lists & Tables": 4,
+        "Overlays": 5,
+        "Containers": 6,
+        "Layouts": 7,
+        "Display & Status": 8,
+        "Interaction": 9,
+        "Charts & Metrics": 10,
+        "AI & Chat": 11,
+        "Agents": 12,
+        "Tools & Traces": 13,
+        "Approvals & Decisions": 14,
+        "Collaboration": 15,
+        "Workspace & Billing": 16,
+        "Scenes & Effects": 17,
+    }
+}
+
+fn sort_section_pages(pages) {
+    let n = pages.len;
+    if n <= 1 { return pages; }
+    let keys = [];
+    for page in pages { keys.push(page.title.to_lower()); }
+    for i in 1..n {
+        let item = pages[i];
+        let key = keys[i];
+        let id = item.id;
+        let j = i;
+        while j > 0 {
+            let prev_key = keys[j - 1];
+            if prev_key < key || (prev_key == key && pages[j - 1].id <= id) { break; }
+            pages[j] = pages[j - 1];
+            keys[j] = prev_key;
+            j -= 1;
+        }
+        pages[j] = item;
+        keys[j] = key;
+    }
+    pages
 }
 
 fn filter_terms(raw) {
@@ -371,21 +418,45 @@ fn modules() {
 
 fn sections() {
     let titles = groups();
+    let positions = group_positions();
     let sections = [];
     for title in titles { sections.push(#{ title: title, pages: [] }); }
     for source in modules() {
         for page in source.pages {
-            let at = if "group" in page { order_position(titles, page.group) } else { -1 };
+            let at = if "group" in page && page.group in positions { positions[page.group] } else { -1 };
             if at < 0 { throw `Gallery page ${page.id} names no group of groups()`; }
             sections[at].pages.push(page);
         }
     }
     for index in 0..sections.len {
-        let sorted = sections[index].pages;
-        sorted.sort(Fn("compare_page_title"));
-        sections[index].pages = sorted;
+        sections[index].pages = sort_section_pages(sections[index].pages);
     }
     sections
+}
+
+fn build_catalog(current_page) {
+    let titles = groups();
+    let positions = group_positions();
+    let sections = [];
+    for title in titles { sections.push(#{ title: title, pages: [] }); }
+    let current_title = current_page;
+    let current_module = "";
+    for source in modules() {
+        let source_id = source.id;
+        for page in source.pages {
+            if page.id == current_page {
+                current_title = page.title;
+                current_module = source_id;
+            }
+            let at = if "group" in page && page.group in positions { positions[page.group] } else { -1 };
+            if at < 0 { throw `Gallery page ${page.id} names no group of groups()`; }
+            sections[at].pages.push(page);
+        }
+    }
+    for index in 0..sections.len {
+        sections[index].pages = sort_section_pages(sections[index].pages);
+    }
+    #{ sections: sections, title: current_title, module_id: current_module }
 }
 
 fn all_pages() {
@@ -395,7 +466,9 @@ fn all_pages() {
 }
 
 fn page_title(id) {
-    for page in all_pages() { if page.id == id { return page.title; } }
+    for source in modules() {
+        for page in source.pages { if page.id == id { return page.title; } }
+    }
     id
 }
 
@@ -407,8 +480,32 @@ fn page_module(id) {
     "gallery/pages/markers"
 }
 
-fn page_view(ctx, h, v, id) {
-    let node = foundations::view(ctx, h, v, id);
+fn page_view_in_module(ctx, h, v, id, module_id) {
+    if module_id == "gallery/pages/foundations" { return foundations::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/markers" { return markers::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/fields" { return fields::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/lists" { return lists::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/browsers" { return browsers::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/inputs_and_choices" { return inputs_and_choices::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/navigation" { return navigation_pages::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/temporal" { return temporal::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/scrolling" { return scrolling::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/markdown" { return markdown_pages::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/messaging" { return messaging::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/overlays" { return overlays::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/containers" { return containers::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/display" { return display::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/interaction" { return interaction::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/composition" { return composition::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/scenes" { return scenes::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/effects" { return effects::view(ctx, h, v, id); }
+    if module_id == "gallery/pages/charts" { return chart_pages::view(ctx, h, v, id); }
+    ()
+}
+
+fn page_view(ctx, h, v, id, module_id) {
+    let node = if module_id != "" { page_view_in_module(ctx, h, v, id, module_id) } else { () };
+    if node == () { node = foundations::view(ctx, h, v, id); }
     if node == () { node = markers::view(ctx, h, v, id); }
     if node == () { node = fields::view(ctx, h, v, id); }
     if node == () { node = lists::view(ctx, h, v, id); }
@@ -442,7 +539,7 @@ fn handlers() {
         inspect_region: Fn("gallery_inspect_region"),chart_select:Fn("chart_select"),chart_brush:Fn("chart_brush") }
 }
 
-fn navigation(ctx, v, page) {
+fn navigation(ctx, v, page, page_sections) {
     let raw_filter = ctx.get_state("nav_filter");
     let terms = filter_terms(raw_filter);
     let filtering = terms.len > 0;
@@ -450,7 +547,20 @@ fn navigation(ctx, v, page) {
     let expanded = [];
     let visible_keys = #{};
     let first_match = ();
-    for section in sections() {
+    for section in page_sections {
+        if !filtering {
+            if section.pages.len == 0 { continue; }
+            let group = `group:${section.title}`;
+            items.push(#{ key: group, label: section.title });
+            expanded.push(group);
+            visible_keys[group] = true;
+            for entry in section.pages {
+                items.push(#{ key: entry.id, parent: group, label: entry.title });
+                visible_keys[entry.id] = true;
+                if first_match == () { first_match = entry.id; }
+            }
+            continue;
+        }
         let matched = [];
         for entry in section.pages {
             if page_matches(section.title, entry, terms) { matched.push(entry); }
@@ -513,7 +623,7 @@ fn navigation(ctx, v, page) {
 fn title_controls(ctx, class, drawer_layout) {
     let locale = select::Select(#{ key: "gallery-locale", label: "Locale", value: ctx.get_state("locale"),
         open: ctx.get_state("locale_open"), query: "", size: "sm", width: theme_length("metrics.label_column") * 0.9375,
-        options: gallery_locales().map(|locale| #{ value: locale.value, label: locale.label }),
+        options: locale_options(),
         on_change: Fn("choose_locale"), on_open_change: Fn("locale_open") });
     if drawer_layout {
         let commands = icon_button::IconButton(#{ key: "gallery-palette", label: "Commands",
@@ -548,18 +658,23 @@ fn title_controls(ctx, class, drawer_layout) {
 // One option per loaded variant; a family with several variants names the variant.
 fn theme_options(ctx) {
     let variants = ctx.theme_variants();
+    let family_counts = #{};
+    for variant in variants {
+        let fam = variant.family;
+        family_counts[fam] = if fam in family_counts { family_counts[fam] + 1 } else { 1 };
+    }
     let options = [];
     for variant in variants {
-        let siblings = variants.filter(|other| other.family == variant.family).len;
+        let fam = variant.family;
         options.push(#{ value: theme_key(variant),
-            label: if siblings > 1 { `${variant.family} · ${variant.name}` } else { variant.family } });
+            label: if family_counts[fam] > 1 { `${fam} · ${variant.name}` } else { fam } });
     }
     options
 }
 
-fn palette_items(ctx) {
+fn palette_items(ctx, page_sections) {
     let items = [];
-    for section in sections() {
+    for section in page_sections {
         for entry in section.pages {
             items.push(#{ value: `page:${entry.id}`, label: entry.title, group: section.title });
         }
@@ -583,8 +698,8 @@ fn palette_items(ctx) {
     items
 }
 
-fn source_inspector(ctx, page) {
-    let source_id = page_module(page);
+fn source_inspector(ctx, page, module_id) {
+    let source_id = if module_id != "" { module_id } else { page_module(page) };
     let document = source_id;
     document.replace("/", ".");
     let viewer = code_viewer::CodeViewer(#{ key: "gallery-source", label: `${source_id} source`,
@@ -603,13 +718,13 @@ fn pane_fill(node) {
 // longer); at rest and under keyboard focus the line and the ink bar are enough.
 // The page and its source side by side. The split is always there and collapses the source
 // while it is hidden, so showing the source never remounts the page.
-fn main_view(ctx, h, v, page) {
+fn main_view(ctx, h, v, page, module_id) {
     let open = source_open(v);
     split_pane::SplitPane(#{ key: "gallery-split", label: "Resize source",
         size: if "gallery.source_size" in v { v["gallery.source_size"] } else { 0.6 },
         min_start: 360.0, min_end: 240.0, end_collapsed: !open,
-        start: pane_fill(page_view(ctx, h, v, page)),
-        end: if open { pane_fill(source_inspector(ctx, page))
+        start: pane_fill(page_view(ctx, h, v, page, module_id)),
+        end: if open { pane_fill(source_inspector(ctx, page, module_id))
             .with_style(style().background(theme_color("surface_raised"))) } else { box([]) },
         on_resize: Fn("source_resized") })
 }
@@ -617,16 +732,15 @@ fn main_view(ctx, h, v, page) {
 fn theme_label(variant) { `${variant.family} ${variant.name}` }
 
 fn status_items(ctx, drawer_layout) {
-    let label = |name, value| text(`${name} ${value}`);
-    let design = label.call("Design", current_design(ctx));
-    let density = label.call("Density", ctx.get_state("density"));
-    let theme = label.call("Theme", theme_label(ctx.theme_variant()));
-    let locale = label.call("Locale", ctx.get_state("locale"));
+    let design = text(`Design ${current_design(ctx)}`);
+    let density = text(`Density ${ctx.get_state("density")}`);
+    let theme = text(`Theme ${theme_label(ctx.theme_variant())}`);
+    let locale = text(`Locale ${ctx.get_state("locale")}`);
     let scale = ctx.get_state("scale");
     let start = [design, density, theme, locale];
     // The reading scale shows once it leaves 100%.
     if scale != "100" {
-        let reading = label.call("Scale", `${scale}%`);
+        let reading = text(`Scale ${scale}%`);
         if drawer_layout {
             // In the compact enlarged bar, every optional label disappears
             // whole instead of painting the first few letters under a clip.
@@ -656,8 +770,8 @@ fn status_items(ctx, drawer_layout) {
 
 // Without a platform title bar, the Gallery's own bar moves the window and starts after
 // the window buttons.
-fn title_bar(ctx, page, class, drawer_layout) {
-    let bar = #{ title: "GPUI RHAI", subtitle: page_title(page), end: title_controls(ctx, class, drawer_layout) };
+fn title_bar(ctx, subtitle, class, drawer_layout) {
+    let bar = #{ title: "GPUI RHAI", subtitle: subtitle, end: title_controls(ctx, class, drawer_layout) };
     if drawer_layout {
         // Give the optional end cells a bounded lane to measure against.
         bar.part_styles = #{end: style().min_width(px(0)).overflow_hidden()};
@@ -681,22 +795,27 @@ fn view(ctx) {
     let v = ctx.get_state("values");
     v["render.extended"] = launch().extended_rendering;
     let h = handlers();
+    let catalog = build_catalog(page);
+    let page_sections = catalog.sections;
     let class = ctx.viewport_class();
     let drawer_layout = navigation_uses_drawer(class, ctx.get_state("scale"));
     let sidebar_mode = if !drawer_layout { "dock" } else if ctx.get_state("nav_open") { "overlay" } else { "hidden" };
+    let palette_is_open = ctx.get_state("palette_open");
     let palette = command_dialog::CommandDialog(#{ key: "gallery-palette-dialog", label: "Go to",
-        open: ctx.get_state("palette_open"), query: ctx.get_state("palette_query"),
-        active_value: ctx.get_state("palette_active"), items: palette_items(ctx),
+        open: palette_is_open, query: ctx.get_state("palette_query"),
+        active_value: ctx.get_state("palette_active"),
+        items: if palette_is_open { palette_items(ctx, page_sections) } else { [] },
         on_open_change: Fn("palette_open"), on_query_change: Fn("palette_query"),
         on_active_change: Fn("palette_active"), on_action: Fn("palette_run") });
-    let audit = dialog::Dialog(#{key:"gallery-audit",open:ctx.get_state("audit_open"),title:"Audit findings",
+    let audit_is_open = ctx.get_state("audit_open");
+    let audit = dialog::Dialog(#{key:"gallery-audit",open:audit_is_open,title:"Audit findings",
         width:px(760),on_open_change:Fn("audit_open"),
-        content:code_viewer::CodeViewer(#{key:"audit-evidence",label:"Audit evidence",language:"text",
-            source:ctx.get_state("audit_report"),height:"content",max_height:px(320),wrap:"viewport"}),
+        content: if audit_is_open { code_viewer::CodeViewer(#{key:"audit-evidence",label:"Audit evidence",language:"text",
+            source:ctx.get_state("audit_report"),height:"content",max_height:px(320),wrap:"viewport"}) } else { box([]) },
         actions:[button::Button(#{key:"close-audit",text:"Close",variant:"secondary",size:"sm",on_click:Fn("close_audit")})]});
     let shell = #{ key: "gallery", label: "gpui-rhai Gallery",
-        title_bar: title_bar(ctx, page, class, drawer_layout),
-        sidebar: navigation(ctx, v, page), main: main_view(ctx, h, v, page),
+        title_bar: title_bar(ctx, catalog.title, class, drawer_layout),
+        sidebar: navigation(ctx, v, page, page_sections), main: main_view(ctx, h, v, page, catalog.module_id),
         sidebar_mode: sidebar_mode, on_sidebar_dismiss: Fn("close_navigation"),
         status: status_items(ctx, drawer_layout), overlays: [palette,audit] };
     app_shell::AppShell(shell).env(#{ density: ctx.get_state("density"), scale: ctx.get_state("scale") })
