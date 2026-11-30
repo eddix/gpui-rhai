@@ -24,18 +24,18 @@ import "components/tree" as tree;
 
 fn pages() {
     [
-        #{ id: "stack", title: "Stack", group: "Layouts and patterns" },
-        #{ id: "inline", title: "Inline", group: "Layouts and patterns" },
-        #{ id: "toolbar", title: "Toolbar", group: "Layouts and patterns" },
-        #{ id: "region", title: "Region", group: "Layouts and patterns" },
-        #{ id: "section", title: "Section", group: "Layouts and patterns" },
-        #{ id: "description_list", title: "DescriptionList", group: "Layouts and patterns" },
-        #{ id: "stat", title: "Stat", group: "Layouts and patterns" },
-        #{ id: "form_layout", title: "FormLayout", group: "Layouts and patterns" },
-        #{ id: "inline_state", title: "InlineState", group: "Layouts and patterns" },
-        #{ id: "data_view", title: "DataView", group: "Layouts and patterns" },
-        #{ id: "list_detail", title: "ListDetail", group: "Layouts and patterns" },
-        #{ id: "app_shell", title: "AppShell", group: "Layouts and patterns" },
+        #{ id: "stack", title: "Stack", group: "Layouts" },
+        #{ id: "inline", title: "Inline", group: "Layouts" },
+        #{ id: "toolbar", title: "Toolbar", group: "Layouts" },
+        #{ id: "region", title: "Region", group: "Layouts" },
+        #{ id: "section", title: "Section", group: "Layouts" },
+        #{ id: "description_list", title: "DescriptionList", group: "Layouts" },
+        #{ id: "stat", title: "Stat", group: "Layouts" },
+        #{ id: "form_layout", title: "FormLayout", group: "Layouts" },
+        #{ id: "inline_state", title: "InlineState", group: "Layouts" },
+        #{ id: "data_view", title: "DataView", group: "Layouts" },
+        #{ id: "list_detail", title: "ListDetail", group: "Layouts" },
+        #{ id: "app_shell", title: "AppShell", group: "Layouts" },
     ]
 }
 
@@ -86,7 +86,7 @@ fn hosts_toolbar(h, v, key) {
         filters: [input::Input(#{ key: `${key}-filter`, label: "Filter hosts", value: kit::val(v, "toolbar.filter", ""),
             placeholder: "Filter hosts", on_change: kit::store(h, "toolbar.filter") }).with_style(style().width(px(200)))],
         actions: [button::Button(#{ key: `${key}-export`, text: "Export", variant: "ghost", on_click: h.noop }),
-            button::Button(#{ key: `${key}-refresh`, text: "Refresh", on_click: h.noop })],
+            button::Button(#{ key: `${key}-refresh`, text: "Refresh", variant: "secondary", on_click: h.noop })],
         primary: button::Button(#{ key: `${key}-deploy`, text: "Deploy", variant: "primary", on_click: h.noop }) })
 }
 

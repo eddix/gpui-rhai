@@ -16,7 +16,7 @@ import "components/button" as button;
 import "layouts/stack" as stack;
 
 fn pages() {
-    [#{ id: "effects", title: "Motion pack", group: "Effects" }]
+    [#{ id: "effects", title: "Motion pack", group: "Scenes & Effects" }]
 }
 
 fn view(ctx, h, v, id) {

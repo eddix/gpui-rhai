@@ -13,11 +13,19 @@ readme = "README.md"
 default = []
 gpui-adapter = ["dep:gpui-rhai", "gpui-rhai/gpui-pre"]
 gpui-adapter-fast = ["dep:gpui-rhai", "gpui-rhai/gpui-fast"]
+gallery-harness = ["dep:gpui-rhai-cli"]
+gallery = ["gpui-adapter", "gallery-harness", "gpui-rhai-cli/gpui-pre"]
+gallery-fast = ["gpui-adapter-fast", "gallery-harness", "gpui-rhai-cli/gpui-fast"]
 
 [dependencies]
 gpui-rhai = { path = "../gpui-rhai", default-features = false, features = ["experimental-backend", "grain-backend"], optional = true }
+gpui-rhai-cli = { path = "../gpui-rhai-cli", default-features = false, optional = true }
 rhai = { workspace = true, features = ["grain"] }
 thiserror.workspace = true
+
+[[example]]
+name = "gallery_jit"
+required-features = ["gallery-harness"]
 
 [target.'cfg(target_arch = "aarch64")'.dependencies]
 dynasmrt = "5.1"

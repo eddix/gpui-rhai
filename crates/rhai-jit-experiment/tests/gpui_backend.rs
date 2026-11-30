@@ -78,6 +78,26 @@ fn gpui_can_opt_in_to_grain_without_a_native_tier() {
 }
 
 #[test]
+fn gpui_grain_entry_resolves_lexical_fn_pointers_and_closures() {
+    const CALLBACK_SOURCE: &str = r#"
+        fn desc(a, b) { if a > b { -1 } else if a < b { 1 } else { 0 } }
+        fn view() {
+            let items = [1, 3, 2];
+            items.sort(Fn("desc"));
+            let doubled = items.map(|v| v * 10);
+            text(`${doubled[0]},${doubled[1]},${doubled[2]}`)
+        }
+    "#;
+    let mut engine = RuntimeEngine::new();
+    engine.set_experimental_script_backend(Some(Rc::new(GrainScriptBackend::default())));
+    let ui = engine
+        .compile_self_contained_named("fixture/callbacks.rhai", CALLBACK_SOURCE)
+        .unwrap();
+    let node = engine.render(&ui).unwrap();
+    assert!(matches!(node.kind(), UiNodeKind::Text { text } if text == "30,20,10"));
+}
+
+#[test]
 #[cfg(target_arch = "aarch64")]
 fn gpui_adapter_accelerates_scalar_work_from_an_imported_component() {
     use rhai_jit_experiment::adaptive::{AdaptiveFunctionTier, AdaptiveTierConfig};

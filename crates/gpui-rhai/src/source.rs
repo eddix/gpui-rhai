@@ -274,7 +274,15 @@ impl ModuleResolver for RestrictedModuleResolver {
             #[cfg(feature = "grain-backend")]
             let module = if self.grain {
                 let program = rhai::grain::Compiler::new().compile(&ast);
-                Module::eval_grain_as_new(Scope::new(), Shared::new(program), engine)
+                Module::eval_grain_as_new(Scope::new(), Shared::new(program), engine).map(
+                    |mut module| {
+                        // Materialize the O(1) function index once at module load instead
+                        // of linearly scanning and re-hashing lazy Grain exports on every call.
+                        module.register_lazy_functions();
+                        module.build_index();
+                        module
+                    },
+                )
             } else {
                 Module::eval_ast_as_new(Scope::new(), &ast, engine)
             };

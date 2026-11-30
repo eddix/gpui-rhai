@@ -274,6 +274,21 @@ impl ValueSchema {
         }
     }
 
+    /// Validate a Rhai [`Map`] directly against an object field schema without
+    /// cloning the schema map or wrapping a cloned map in a temporary [`Dynamic`].
+    pub(crate) fn validate_object_map(
+        fields: &BTreeMap<String, ObjectField>,
+        value: &Map,
+    ) -> Result<(), SchemaValidationError> {
+        let mut issues = Vec::new();
+        validate_object(value, fields, false, "$", &mut issues);
+        if issues.is_empty() {
+            Ok(())
+        } else {
+            Err(SchemaValidationError { issues })
+        }
+    }
+
     /// `value` with each integer this schema reads as a float made one, the way a plain
     /// Rhai default such as `0` for a `float` field is meant. Other values stay as they
     /// are; validation still decides whether they fit.
@@ -742,12 +757,15 @@ fn validate_number(
 }
 
 fn validate_string(value: &Dynamic, allowed: &[String], path: &str, issues: &mut Vec<SchemaIssue>) {
-    if value.is::<ImmutableString>() {
-        let actual = value.clone_cast::<ImmutableString>();
+    if let Some(actual) = value.read_lock::<ImmutableString>() {
         if !allowed.is_empty() && !allowed.iter().any(|allowed| allowed == actual.as_str()) {
+            let actual_str = actual.as_str();
             issues.push(SchemaIssue::new(
                 path,
-                format!("expected one of [{}], got `{actual}`", allowed.join(", ")),
+                format!(
+                    "expected one of [{}], got `{actual_str}`",
+                    allowed.join(", ")
+                ),
             ));
         }
     } else {
@@ -762,11 +780,10 @@ fn validate_array(
     path: &str,
     issues: &mut Vec<SchemaIssue>,
 ) {
-    if !value.is::<Array>() {
+    let Some(values) = value.read_lock::<Array>() else {
         expect_type(false, value, path, "array", issues);
         return;
-    }
-    let values = value.clone_cast::<Array>();
+    };
     if let Some(max_items) = max_items
         && values.len() > max_items
     {
@@ -781,12 +798,12 @@ fn validate_array(
 }
 
 fn validate_map(value: &Dynamic, values: &ValueSchema, path: &str, issues: &mut Vec<SchemaIssue>) {
-    if !value.is::<Map>() {
+    let Some(map) = value.read_lock::<Map>() else {
         expect_type(false, value, path, "map", issues);
         return;
-    }
-    for (key, item) in value.clone_cast::<Map>() {
-        values.validate_at(&item, &format!("{path}.{key}"), issues);
+    };
+    for (key, item) in map.iter() {
+        values.validate_at(item, &format!("{path}.{key}"), issues);
     }
 }
 
@@ -797,14 +814,8 @@ fn validate_object_value(
     path: &str,
     issues: &mut Vec<SchemaIssue>,
 ) {
-    if value.is::<Map>() {
-        validate_object(
-            &value.clone_cast::<Map>(),
-            fields,
-            allow_unknown,
-            path,
-            issues,
-        );
+    if let Some(map) = value.read_lock::<Map>() {
+        validate_object(&map, fields, allow_unknown, path, issues);
     } else {
         expect_type(false, value, path, "object", issues);
     }
@@ -1083,11 +1094,6 @@ fn validate_object(
     path: &str,
     issues: &mut Vec<SchemaIssue>,
 ) {
-    let actual_keys = value
-        .keys()
-        .map(ToString::to_string)
-        .collect::<BTreeSet<_>>();
-
     for (name, field) in fields {
         match value.get(name.as_str()) {
             Some(value) => field
@@ -1102,11 +1108,10 @@ fn validate_object(
     }
 
     if !allow_unknown {
-        for unknown in actual_keys.difference(&fields.keys().cloned().collect()) {
-            issues.push(SchemaIssue::new(
-                format!("{path}.{unknown}"),
-                "unknown field",
-            ));
+        for key in value.keys() {
+            if !fields.contains_key(key.as_str()) {
+                issues.push(SchemaIssue::new(format!("{path}.{key}"), "unknown field"));
+            }
         }
     }
 }

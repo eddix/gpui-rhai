@@ -4,7 +4,7 @@ import "gallery/kit" as kit;
 import "components/markdown_viewer" as markdown;
 import "components/button" as button;
 
-fn pages() { [#{ id: "markdown_viewer", title: "MarkdownViewer", group: "Display" }] }
+fn pages() { [#{ id: "markdown_viewer", title: "MarkdownViewer", group: "Display & Status" }] }
 
 fn sample() {
     "# Native Markdown\n\nSelect from this paragraph through the next block, then use **Copy**. Alt+Cmd+C copies the original Markdown.\n\n> A quote with *emphasis*, ~~removed text~~ and an [untrusted link](https://example.com/a_(b)).\n\n- [x] Rust-owned parsing and text\n- [ ] No network fetching\n  - Nested content keeps its indentation\n\n```rhai\nfn view(ctx) {\n    text(\"你好, native Markdown\")\n}\n```\n\n| Feature | Policy |\n| :--- | ---: |\n| Copy | Visible text |\n| Images | Host assets only |\n\n![Image alt fallback](https://no-fetch.invalid/image.png)\n\nBare links work too: https://example.com/a_(b).\n\n<script>HTML is literal, never executed</script>\n"
