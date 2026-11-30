@@ -1488,8 +1488,7 @@ impl UiContext {
         }
         let incarnation = runtime
             .try_borrow_mut()
-            .map(|mut runtime| runtime.ensure_component_incarnation(&component))
-            .unwrap_or_default();
+            .map_or_default(|mut runtime| runtime.ensure_component_incarnation(&component));
         let read_dependency = crate::read_dependency::ReadDependency::component(&component);
         let context = Self {
             runtime,
@@ -1555,8 +1554,7 @@ impl UiContext {
         let incarnation = self
             .runtime
             .try_borrow_mut()
-            .map(|mut runtime| runtime.ensure_component_incarnation(&component))
-            .unwrap_or_default();
+            .map_or_default(|mut runtime| runtime.ensure_component_incarnation(&component));
         let read_dependency = crate::read_dependency::ReadDependency::component(&component);
         let context = Self {
             runtime: Rc::clone(&self.runtime),
@@ -3767,20 +3765,16 @@ impl UiContext {
         let Ok(runtime) = self.runtime.try_borrow() else {
             return Vec::new();
         };
-        runtime
-            .theme
-            .as_ref()
-            .map(|theme| {
-                theme
-                    .variants()
-                    .map(|variant| crate::ThemeVariantInfo {
-                        family: variant.family.clone(),
-                        name: variant.name.clone(),
-                        mode: variant.mode,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default()
+        runtime.theme.as_ref().map_or_default(|theme| {
+            theme
+                .variants()
+                .map(|variant| crate::ThemeVariantInfo {
+                    family: variant.family.clone(),
+                    name: variant.name.clone(),
+                    mode: variant.mode,
+                })
+                .collect()
+        })
     }
 
     /// Every color of the theme variant `family`/`name` (as the token base,

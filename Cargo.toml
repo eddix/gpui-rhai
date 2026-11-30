@@ -4,7 +4,9 @@ members = [
     "crates/gpui-rhai-build",
     "crates/gpui-rhai-cli",
     "registry",
+    "crates/rhai-jit-experiment",
 ]
+default-members = ["crates/gpui-rhai", "crates/gpui-rhai-build", "crates/gpui-rhai-cli", "registry"]
 resolver = "2"
 
 [workspace.package]
@@ -21,7 +23,7 @@ gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", default-fe
 gpui-fast = { package = "gpui-fast", version = "=0.1.13", default-features = false, features = ["font-kit", "wayland", "x11"] }
 gpui-fast-platform = { package = "gpui-fast-platform", version = "=0.1.13", default-features = false, features = ["font-kit", "runtime_shaders", "wayland", "x11"] }
 notify = "8.2.0"
-rhai = { version = "=1.26.0", features = ["internals", "metadata", "serde"] }
+rhai = { version = "=1.27.0", features = ["internals", "metadata", "serde"] }
 clap = { version = "4.5", features = ["derive"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -41,6 +43,9 @@ syntect = { version = "=5.3.0", default-features = false, features = ["default-s
 regex = "=1.13.1"
 pulldown-cmark = { version = "=0.13.4", default-features = false }
 gpui-rhai-registry = { version = "0.4.3", path = "registry" }
+
+[patch.crates-io]
+rhai = { git = "https://github.com/eddix/rhai", rev = "303f21405bfae4546178ecddb2e9c77452f9c4d4" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

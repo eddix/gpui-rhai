@@ -101,9 +101,20 @@ pub struct RestrictedModuleResolver {
     sources: BTreeMap<ModuleId, String>,
     compiled: BTreeMap<ModuleId, AST>,
     resolving: Mutex<Vec<ModuleId>>,
+    #[cfg(feature = "grain-backend")]
+    grain: bool,
 }
 
 impl RestrictedModuleResolver {
+    /// Evaluate modules as Grain after the same source and initialization checks.
+    /// Choose this before compiling scripts that embed their imported modules.
+    #[cfg(feature = "grain-backend")]
+    #[must_use]
+    pub const fn with_grain(mut self) -> Self {
+        self.grain = true;
+        self
+    }
+
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -260,15 +271,22 @@ impl ModuleResolver for RestrictedModuleResolver {
                 ast
             };
             validate_module_init(&id, &ast, position)?;
-            Module::eval_ast_as_new(Scope::new(), &ast, engine)
-                .map(Into::into)
-                .map_err(|error| {
-                    Box::new(EvalAltResult::ErrorInModule(
-                        path.to_owned(),
-                        error,
-                        position,
-                    ))
-                })
+            #[cfg(feature = "grain-backend")]
+            let module = if self.grain {
+                let program = rhai::grain::Compiler::new().compile(&ast);
+                Module::eval_grain_as_new(Scope::new(), Shared::new(program), engine)
+            } else {
+                Module::eval_ast_as_new(Scope::new(), &ast, engine)
+            };
+            #[cfg(not(feature = "grain-backend"))]
+            let module = Module::eval_ast_as_new(Scope::new(), &ast, engine);
+            module.map(Into::into).map_err(|error| {
+                Box::new(EvalAltResult::ErrorInModule(
+                    path.to_owned(),
+                    error,
+                    position,
+                ))
+            })
         })();
         self.end_resolution(&id);
         result

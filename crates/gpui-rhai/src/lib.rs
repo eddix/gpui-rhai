@@ -107,6 +107,8 @@ pub mod asset;
 pub mod async_runtime;
 pub mod automation;
 mod backend;
+#[cfg(feature = "experimental-backend")]
+pub use backend::{ExperimentalCompiledScript, ExperimentalScriptBackend};
 mod baseline;
 pub mod budget;
 pub mod canvas;

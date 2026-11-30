@@ -112,7 +112,7 @@ impl ScriptInvocationContext {
             // Rhai clones this absolute counter into every later
             // `call_within_context`. Timings must subtract it to report the
             // delayed invocation rather than repeatedly charging the parent.
-            operation_base: stored.global.num_operations,
+            operation_base: stored.global.num_operations(),
             stored,
         }
     }
@@ -136,7 +136,7 @@ impl ScriptInvocationContext {
             stored.global.source = Some(source.into());
         }
         Self {
-            operation_base: stored.global.num_operations,
+            operation_base: stored.global.num_operations(),
             stored: Rc::new(stored),
         }
     }
@@ -183,7 +183,7 @@ impl ScriptInvocationContext {
     }
 
     /// Re-enter a retained module environment synchronously, not as a new
-    /// event turn. Rhai 1.26 clones the evaluator: preserve the current depth
+    /// event turn. Rhai clones the evaluator: preserve the current depth
     /// and operation counter so render factories cannot reset safety limits.
     #[allow(deprecated)]
     pub(crate) fn call_synchronous<T: rhai::Variant + Clone>(
@@ -206,7 +206,7 @@ impl ScriptInvocationContext {
         let mut stored = (*self.stored).clone();
         let current = caller.global_runtime_state();
         stored.global.level = current.level;
-        stored.global.num_operations = current.num_operations;
+        stored.global.num_operations = current.num_operations().into();
         stored.global.num_modules_loaded = current.num_modules_loaded;
         stored.global.tag = current.tag.clone();
         let context = stored.create_context(caller.engine());
@@ -257,7 +257,7 @@ mod tests {
         };
         let counters = different_capture(|stored| {
             stored.global.level = 60;
-            stored.global.num_operations = 999;
+            stored.global.num_operations = 999_u64.into();
             stored.global.num_modules_loaded = 42;
             stored.global.tag = "another invocation".into();
         });

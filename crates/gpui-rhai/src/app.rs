@@ -6349,8 +6349,7 @@ impl ScriptHostView {
         let local_themes = runtime
             .theme
             .as_ref()
-            .map(|themes| themes.local_themes(appearance))
-            .unwrap_or_default();
+            .map_or_default(|themes| themes.local_themes(appearance));
         let direction = runtime
             .locale
             .as_ref()
@@ -6646,11 +6645,10 @@ impl ScriptHostView {
             .lifecycle
             .retained()
             .node(target.node)
-            .map(|node| {
+            .map_or_default(|node| {
                 node.event_handlers(crate::retained_page::NAVIGATION_BACK)
                     .to_vec()
-            })
-            .unwrap_or_default();
+            });
         let payload = UiValue::Map(BTreeMap::from([
             (
                 "depth".to_owned(),
