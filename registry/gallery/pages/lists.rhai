@@ -15,15 +15,15 @@ import "components/button" as button;
 
 fn pages() {
     [
-        #{ id: "menu", title: "Menu", group: "Lists" },
-        #{ id: "context_menu", title: "ContextMenu", group: "Lists" },
-        #{ id: "command", title: "Command", group: "Lists" },
-        #{ id: "command_dialog", title: "CommandDialog", group: "Lists" },
-        #{ id: "tree", title: "Tree", group: "Lists" },
-        #{ id: "list", title: "List", group: "Lists" },
-        #{ id: "selectable_list", title: "SelectableList", group: "Lists" },
-        #{ id: "table", title: "Table", group: "Lists" },
-        #{ id: "accordion", title: "Accordion", group: "Lists" },
+        #{ id: "menu", title: "Menu", group: "Lists & Tables" },
+        #{ id: "context_menu", title: "ContextMenu", group: "Lists & Tables" },
+        #{ id: "command", title: "Command", group: "Lists & Tables" },
+        #{ id: "command_dialog", title: "CommandDialog", group: "Lists & Tables" },
+        #{ id: "tree", title: "Tree", group: "Lists & Tables" },
+        #{ id: "list", title: "List", group: "Lists & Tables" },
+        #{ id: "selectable_list", title: "SelectableList", group: "Lists & Tables" },
+        #{ id: "table", title: "Table", group: "Lists & Tables" },
+        #{ id: "accordion", title: "Accordion", group: "Lists & Tables" },
         #{ id: "pagination", title: "Pagination", group: "Navigation" },
     ]
 }

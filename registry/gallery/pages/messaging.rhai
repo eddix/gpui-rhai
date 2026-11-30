@@ -10,7 +10,7 @@ import "components/badge" as badge;
 import "layouts/region" as region;
 
 fn pages() {
-    [#{ id: "scene.messages", title: "Assistant conversation", group: "Scenes" },
+    [#{ id: "scene.messages", title: "Assistant conversation", group: "Scenes & Effects" },
      #{ id: "run_controls", title: "RunControls", group: "Agents" }]
 }
 

@@ -10,11 +10,11 @@ import "components/button" as button;
 
 fn pages() {
     [
-        #{id:"charts.overview",title:"Chart",group:"Charts"},
-        #{id:"charts.bar",title:"BarChart",group:"Charts"},
-        #{id:"charts.line",title:"LineChart",group:"Charts"},
-        #{id:"charts.pie",title:"PieChart",group:"Charts"},
-        #{id:"charts.map",title:"MapChart",group:"Charts"},
+        #{id:"charts.overview",title:"Chart",group:"Charts & Metrics"},
+        #{id:"charts.bar",title:"BarChart",group:"Charts & Metrics"},
+        #{id:"charts.line",title:"LineChart",group:"Charts & Metrics"},
+        #{id:"charts.pie",title:"PieChart",group:"Charts & Metrics"},
+        #{id:"charts.map",title:"MapChart",group:"Charts & Metrics"},
     ]
 }
 

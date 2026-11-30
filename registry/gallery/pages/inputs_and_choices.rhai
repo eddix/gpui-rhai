@@ -8,8 +8,8 @@ import "components/button" as button;
 import "components/tag" as tag;
 
 fn pages() {
-    [#{ id: "composer", title: "Composer", group: "Layouts and patterns" },
-     #{ id: "selectable_card_group", title: "SelectableCardGroup", group: "Fields" }]
+    [#{ id: "composer", title: "Composer", group: "AI & Chat" },
+     #{ id: "selectable_card_group", title: "SelectableCardGroup", group: "Inputs & Forms" }]
 }
 fn view(ctx, h, v, id) {
     if id == "composer" { composer_page(h, v) }

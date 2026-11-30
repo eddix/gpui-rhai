@@ -29,11 +29,11 @@ import "gallery/document_anchors_demo" as document_anchors;
 
 fn pages() {
     [
-        #{ id: "scene.operations", title: "Operations workbench", group: "Scenes" },
-        #{ id: "scene.data", title: "Data browser", group: "Scenes" },
-        #{ id: "scene.form", title: "Form", group: "Scenes" },
-        #{ id: "scene.settings", title: "Settings", group: "Scenes" },
-        #{ id: "scene.document_anchors", title: "Document anchors", group: "Scenes" },
+        #{ id: "scene.operations", title: "Operations workbench", group: "Scenes & Effects" },
+        #{ id: "scene.data", title: "Data browser", group: "Scenes & Effects" },
+        #{ id: "scene.form", title: "Form", group: "Scenes & Effects" },
+        #{ id: "scene.settings", title: "Settings", group: "Scenes & Effects" },
+        #{ id: "scene.document_anchors", title: "Document anchors", group: "Scenes & Effects" },
     ]
 }
 

@@ -13,14 +13,14 @@ import "components/kbd" as kbd;
 
 fn pages() {
     [
-        #{ id: "button", title: "Button", group: "Markers" },
-        #{ id: "icon_button", title: "IconButton", group: "Markers" },
-        #{ id: "toggle", title: "Toggle", group: "Markers" },
-        #{ id: "toggle_group", title: "ToggleGroup", group: "Markers" },
-        #{ id: "button_group", title: "ButtonGroup", group: "Markers" },
-        #{ id: "badge", title: "Badge", group: "Markers" },
-        #{ id: "tag", title: "Tag", group: "Markers" },
-        #{ id: "kbd", title: "Kbd", group: "Markers" },
+        #{ id: "button", title: "Button", group: "Buttons & Badges" },
+        #{ id: "icon_button", title: "IconButton", group: "Buttons & Badges" },
+        #{ id: "toggle", title: "Toggle", group: "Buttons & Badges" },
+        #{ id: "toggle_group", title: "ToggleGroup", group: "Buttons & Badges" },
+        #{ id: "button_group", title: "ButtonGroup", group: "Buttons & Badges" },
+        #{ id: "badge", title: "Badge", group: "Buttons & Badges" },
+        #{ id: "tag", title: "Tag", group: "Buttons & Badges" },
+        #{ id: "kbd", title: "Kbd", group: "Buttons & Badges" },
     ]
 }
 

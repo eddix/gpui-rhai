@@ -8,11 +8,11 @@ import "components/time_range_picker" as time_range_picker;
 import "components/button" as button;
 
 fn pages(){[
-    #{id:"calendar",title:"Calendar",group:"Fields"},
-    #{id:"date_range_picker",title:"DateRangePicker",group:"Agents"},
-    #{id:"time_input",title:"TimeInput",group:"Fields"},
-    #{id:"timeline",title:"Timeline",group:"Lists"},
-    #{id:"time_range_picker",title:"TimeRangePicker",group:"Fields"},
+    #{id:"calendar",title:"Calendar",group:"Inputs & Forms"},
+    #{id:"date_range_picker",title:"DateRangePicker",group:"Inputs & Forms"},
+    #{id:"time_input",title:"TimeInput",group:"Inputs & Forms"},
+    #{id:"timeline",title:"Timeline",group:"Lists & Tables"},
+    #{id:"time_range_picker",title:"TimeRangePicker",group:"Inputs & Forms"},
 ]}
 fn view(ctx,h,v,id){
     if id=="calendar"{calendar_page(h,v)}else if id=="date_range_picker"{date_range_page(ctx,h,v)}else if id=="time_input"{time_input_page(ctx,h,v)}

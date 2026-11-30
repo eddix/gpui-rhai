@@ -5,8 +5,8 @@ import "components/table" as table;
 import "components/button" as button;
 
 fn pages() { [
-    #{ id: "column_browser", title: "ColumnBrowser", group: "Lists" },
-    #{ id: "formatted_table", title: "Formatted Table", group: "Lists" },
+    #{ id: "column_browser", title: "ColumnBrowser", group: "Lists & Tables" },
+    #{ id: "formatted_table", title: "Formatted Table", group: "Lists & Tables" },
 ] }
 fn view(ctx, h, v, id) {
     if id == "column_browser" { browser_page(h, v) }

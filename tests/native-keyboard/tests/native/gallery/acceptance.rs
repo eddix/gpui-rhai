@@ -1495,8 +1495,8 @@ fn command_palette_navigates_by_keyboard(cx: &mut TestAppContext) {
 fn new_component_pages_share_the_agents_navigation_group(cx: &mut TestAppContext) {
     use gpui::{px, size};
 
-    // NumberInput was under Fields. Its existing launch ID still works,
-    // but the real navigation tree now takes Left to the Agents parent.
+    // NumberInput belongs under Inputs & Forms, and AgentCheckpoints under Agents.
+    // The navigation drawer also filters components alphabetically and submits on Enter.
     let (mut visual, view) = keyboard_mount(cx, "number_input");
     visual.update(|window, _| window.activate_window());
     visual.simulate_resize(size(px(590.), px(555.)));
@@ -1510,25 +1510,55 @@ fn new_component_pages_share_the_agents_navigation_group(cx: &mut TestAppContext
     assert!(region(&mut visual, "NumberInput"));
     action(&mut visual, &view, "gallery.browse_pages", UiValue::Null);
     settle(&mut visual, Step::Tick, 4);
-    let agents_expanded = |visual: &mut VisualTestContext| {
+    // Focus moves from the sidebar filter input into the navigation tree on Tab.
+    keys(&mut visual, "tab");
+    settle(&mut visual, Step::Tick, 4);
+    let inputs_expanded = |visual: &mut VisualTestContext| {
         snapshot(visual, &view)
-            .find_by_role_and_name("treeitem", "Agents")
+            .find_by_role_and_name("treeitem", "Inputs & Forms")
             .next()
             .and_then(|node| node.expanded)
     };
     keys(&mut visual, "left");
-    assert_eq!(agents_expanded(&mut visual), Some(true));
+    assert_eq!(inputs_expanded(&mut visual), Some(true));
     keys(&mut visual, "left");
-    assert_eq!(agents_expanded(&mut visual), Some(false));
+    assert_eq!(inputs_expanded(&mut visual), Some(false));
     keys(&mut visual, "right");
-    assert_eq!(agents_expanded(&mut visual), Some(true));
+    assert_eq!(inputs_expanded(&mut visual), Some(true));
     keys(&mut visual, "escape");
     assert!(region(&mut visual, "NumberInput"));
 
-    // Moving a page between groups must not break command-palette navigation.
-    keys(&mut visual, "cmd-k");
-    typed(&mut visual, "AgentCheckpoints");
+    // Sidebar filter narrows groups to matching pages and submits to open the first match.
+    action(&mut visual, &view, "gallery.browse_pages", UiValue::Null);
+    settle(&mut visual, Step::Tick, 4);
+    let filter_box = crate::support::bounds(&mut visual, &view, "text_field", "Filter components");
+    click_center(&mut visual, filter_box);
+    typed(&mut visual, "agentcheckpoints");
+    settle(&mut visual, Step::Tick, 4);
+    let filtered = snapshot(&mut visual, &view);
+    assert!(
+        filtered
+            .find_by_role_and_name("treeitem", "Agents")
+            .next()
+            .is_some(),
+        "matching group stays visible while filtering"
+    );
+    assert!(
+        filtered
+            .find_by_role_and_name("treeitem", "AgentCheckpoints")
+            .next()
+            .is_some(),
+        "matching page stays visible while filtering"
+    );
+    assert!(
+        filtered
+            .find_by_role_and_name("treeitem", "Foundations")
+            .next()
+            .is_none(),
+        "non-matching groups are hidden while filtering"
+    );
     keys(&mut visual, "enter");
+    settle(&mut visual, Step::Tick, 4);
     assert!(region(&mut visual, "AgentCheckpoints"));
     no_error(&mut visual, &view);
 }

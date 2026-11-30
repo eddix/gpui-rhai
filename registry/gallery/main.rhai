@@ -5,6 +5,7 @@
 import "patterns/app_shell" as app_shell;
 import "layouts/region" as region;
 import "components/tree" as tree;
+import "components/input" as input;
 import "components/toggle_group" as toggle_group;
 import "components/select" as select;
 import "components/button" as button;
@@ -52,6 +53,7 @@ fn state_schema() {
         titlebar_inset: #{ schema: #{ type: "integer" }, "default": #{ type: "integer", value: 0 } },
         nav_active: #{ schema: #{ type: "optional", value: #{ type: "string" } }, "default": #{ type: "null" } },
         nav_open: #{ schema: #{ type: "bool" }, "default": #{ type: "bool", value: false } },
+        nav_filter: #{ schema: #{ type: "string" }, "default": #{ type: "string", value: "" } },
         values: #{ schema: #{ type: "map", values: #{ type: "ui_value" } }, "default": #{ type: "map", value: #{} } },
     } }
 }
@@ -261,15 +263,85 @@ fn nav_select(ctx, keys) {
 }
 fn nav_active(ctx, key) { ctx.set_state("nav_active", key); }
 fn nav_expand(ctx, keys) { set_value("gallery.nav_expanded", ctx, keys); }
+fn nav_filter_change(ctx, query) {
+    ctx.set_state("nav_filter", query);
+    let first = first_matching_page(query);
+    if first != () { ctx.set_state("nav_active", first); }
+}
+fn nav_filter_submit(ctx, query) {
+    let first = first_matching_page(query);
+    if first != () { go_to(ctx, first); }
+}
+fn nav_filter_clear(ctx, payload) {
+    ctx.set_state("nav_filter", "");
+    ctx.set_state("nav_active", ctx.get_state("page"));
+}
 
 // ---- pages ----------------------------------------------------------------------------
 
 // Display order in the sidebar and command palette. Every page names one
 // group; its source module is independent of its navigation group.
-// Agents keeps the components and patterns added in the Modern/Clean update together.
+// Pages within each group are sorted alphabetically by title.
 fn groups() {
-    ["Foundations", "Markers", "Fields", "Lists", "Navigation", "Overlays", "Containers",
-        "Display", "Interaction", "Layouts and patterns", "Agents", "Charts", "Scenes", "Effects"]
+    [
+        "Foundations",
+        "Buttons & Badges",
+        "Inputs & Forms",
+        "Navigation",
+        "Lists & Tables",
+        "Overlays",
+        "Containers",
+        "Layouts",
+        "Display & Status",
+        "Interaction",
+        "Charts & Metrics",
+        "AI & Chat",
+        "Agents",
+        "Tools & Traces",
+        "Approvals & Decisions",
+        "Collaboration",
+        "Workspace & Billing",
+        "Scenes & Effects",
+    ]
+}
+
+fn compare_page_title(a, b) {
+    let left = a.title.to_lower();
+    let right = b.title.to_lower();
+    if left < right { -1 } else if left > right { 1 }
+    else if a.id < b.id { -1 } else if a.id > b.id { 1 } else { 0 }
+}
+
+fn filter_terms(raw) {
+    let clean = raw.to_lower();
+    clean.trim();
+    if clean == "" { return []; }
+    let terms = [];
+    for part in clean.split(" ") {
+        let token = part;
+        token.trim();
+        if token != "" { terms.push(token); }
+    }
+    terms
+}
+
+fn page_matches(section_title, entry, terms) {
+    if terms.len == 0 { return true; }
+    let hay = `${entry.title} ${entry.id} ${section_title}`.to_lower();
+    for term in terms {
+        if !hay.contains(term) { return false; }
+    }
+    true
+}
+
+fn first_matching_page(raw) {
+    let terms = filter_terms(raw);
+    for section in sections() {
+        for entry in section.pages {
+            if page_matches(section.title, entry, terms) { return entry.id; }
+        }
+    }
+    ()
 }
 
 // The page modules, in the order their pages join a group.
@@ -307,6 +379,11 @@ fn sections() {
             if at < 0 { throw `Gallery page ${page.id} names no group of groups()`; }
             sections[at].pages.push(page);
         }
+    }
+    for index in 0..sections.len {
+        let sorted = sections[index].pages;
+        sorted.sort(Fn("compare_page_title"));
+        sections[index].pages = sorted;
     }
     sections
 }
@@ -366,21 +443,67 @@ fn handlers() {
 }
 
 fn navigation(ctx, v, page) {
+    let raw_filter = ctx.get_state("nav_filter");
+    let terms = filter_terms(raw_filter);
+    let filtering = terms.len > 0;
     let items = [];
     let expanded = [];
+    let visible_keys = #{};
+    let first_match = ();
     for section in sections() {
+        let matched = [];
+        for entry in section.pages {
+            if page_matches(section.title, entry, terms) { matched.push(entry); }
+        }
+        if matched.len == 0 { continue; }
         let group = `group:${section.title}`;
         items.push(#{ key: group, label: section.title });
         expanded.push(group);
-        for entry in section.pages { items.push(#{ key: entry.id, parent: group, label: entry.title }); }
+        visible_keys[group] = true;
+        for entry in matched {
+            items.push(#{ key: entry.id, parent: group, label: entry.title });
+            visible_keys[entry.id] = true;
+            if first_match == () { first_match = entry.id; }
+        }
     }
-    let open = if "gallery.nav_expanded" in v { v["gallery.nav_expanded"] } else { expanded };
+    let filter_input = input::Input(#{ key: "gallery-nav-filter", label: "Filter components",
+        value: raw_filter, placeholder: "Filter components...", appearance: "embedded", size: "sm",
+        on_change: Fn("nav_filter_change"), on_submit: Fn("nav_filter_submit") });
+    if raw_filter != "" {
+        filter_input = filter_input.on_key_value("escape", Fn("nav_filter_clear"), ());
+    }
+    let filter_children = [
+        filter_input.with_style(style().flex_grow().min_width(px(0)).border_bottom(px(0))),
+    ];
+    if raw_filter != "" {
+        filter_children.push(button::Button(#{ key: "gallery-nav-filter-clear", text: "Clear",
+            variant: "ghost", size: "xs", on_click: Fn("nav_filter_clear") })
+            .with_style(style().flex_shrink(false)));
+    }
+    let filter_bar = row(filter_children)
+        .with_key("gallery-nav-filter-row")
+        .with_style(style().flex_row().flex_shrink(false).width(relative(1.0)).items_center()
+            .min_width(px(0)).padding_end(theme_spacing("xs"))
+            .border_bottom(px(1)).border_color(theme_color("border")));
+    let open = if filtering { expanded } else if "gallery.nav_expanded" in v { v["gallery.nav_expanded"] } else { expanded };
     let active = ctx.get_state("nav_active");
-    let list = tree::Tree(#{ key: "gallery-nav", label: "Gallery pages", items: items, expanded: open,
-        selected_keys: [page], active_key: if active == () { page } else { active }, fill_height: true,
-        on_selection_change: Fn("nav_select"), on_active_change: Fn("nav_active"),
-        on_expanded_change: Fn("nav_expand") });
-    region::Region(#{ label: "Navigation", body: list, inset: false })
+    let current_active = if active == () { page } else { active };
+    if !(current_active in visible_keys) { current_active = first_match; }
+    let body_content = if items.len == 0 {
+        column([text("No matching components").with_style(style().typography("caption")
+            .text_color(theme_color("text_muted")).padding(theme_length("metrics.inset")))])
+            .with_key("gallery-nav-empty").with_style(style().flex_grow().min_height(px(0)))
+    } else {
+        tree::Tree(#{ key: "gallery-nav", label: "Gallery pages", items: items, expanded: open,
+            selected_keys: if page in visible_keys { [page] } else { [] },
+            active_key: current_active, fill_height: true,
+            on_selection_change: Fn("nav_select"), on_active_change: Fn("nav_active"),
+            on_expanded_change: Fn("nav_expand") })
+    };
+    let nav_body = column([filter_bar, body_content])
+        .with_key("gallery-nav-shell")
+        .with_style(style().flex_col().flex_grow().min_width(px(0)).min_height(px(0)));
+    region::Region(#{ label: "Navigation", body: nav_body, inset: false })
 }
 
 // Every control fits the title bar of a wide window. Narrower, the Density toggle gives
