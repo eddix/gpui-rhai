@@ -593,6 +593,9 @@ pub fn report_audit(
     Ok(())
 }
 
+/// Callback invoked after each committed frame revision in the Gallery window.
+pub type CommitObserver = Box<dyn FnMut(&ScriptViewHandle, &mut App)>;
+
 struct GalleryRoot {
     host: ScriptViewHost,
     view: Option<ScriptViewHandle>,
@@ -605,6 +608,7 @@ struct GalleryRoot {
     /// buttons were last put on it.
     own_titlebar: bool,
     traffic_lights: Option<gpui_rhai::gpui::Point<gpui_rhai::gpui::Pixels>>,
+    on_commit: Option<CommitObserver>,
 }
 
 impl GalleryRoot {
@@ -649,6 +653,9 @@ impl Render for GalleryRoot {
                         if let Err(error) = report_audit(&view, &mut root.audit, window, cx) {
                             eprintln!("gpui-rhai gallery: audit failed: {error}");
                         }
+                        if let Some(observer) = root.on_commit.as_mut() {
+                            observer(&view, cx);
+                        }
                     }
                 });
             });
@@ -685,6 +692,33 @@ fn window_options(own_titlebar: bool, cx: &mut App) -> WindowOptions {
 ///
 /// Returns a launch selection, preparation or platform error.
 pub fn run(launch: &AcceptanceLaunch) -> Result<(), String> {
+    run_with(launch, |view| view)
+}
+
+/// Run the Gallery in a GPUI window after customizing its [`ScriptView`]
+/// before preparation (for example, to attach an opt-in experimental backend).
+///
+/// # Errors
+///
+/// Returns a launch selection, preparation or platform error.
+pub fn run_with(
+    launch: &AcceptanceLaunch,
+    customize: impl FnOnce(ScriptView) -> ScriptView,
+) -> Result<(), String> {
+    run_with_observer(launch, customize, None)
+}
+
+/// Run the Gallery in a GPUI window with optional [`ScriptView`] customization
+/// and an optional callback invoked after each committed frame revision.
+///
+/// # Errors
+///
+/// Returns a launch selection, preparation or platform error.
+pub fn run_with_observer(
+    launch: &AcceptanceLaunch,
+    customize: impl FnOnce(ScriptView) -> ScriptView,
+    on_commit: Option<CommitObserver>,
+) -> Result<(), String> {
     // Platform callbacks cannot unwind safely; prepare before entering GPUI.
     let own_titlebar = cfg!(target_os = "macos");
     let titlebar_inset = if own_titlebar {
@@ -692,11 +726,12 @@ pub fn run(launch: &AcceptanceLaunch) -> Result<(), String> {
     } else {
         0
     };
-    let prepared = view_with_titlebar(launch, titlebar_inset)?
+    let prepared = customize(view_with_titlebar(launch, titlebar_inset)?)
         .prepare()
         .map_err(|error| error.to_string())?;
     let reported = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
     let error = std::rc::Rc::clone(&reported);
+    let mut on_commit = on_commit;
     gpui_rhai::gpui_platform::application().run(move |cx: &mut App| {
         install(cx);
         cx.on_window_closed(|cx, _| {
@@ -718,6 +753,7 @@ pub fn run(launch: &AcceptanceLaunch) -> Result<(), String> {
             eprintln!("gpui-rhai gallery: {bind_error}");
         }
         let options = window_options(own_titlebar, cx);
+        let on_commit = on_commit.take();
         let opened = cx.open_window(options, move |window, cx| {
             let root = cx.new(|_| GalleryRoot {
                 host: host.clone(),
@@ -727,6 +763,7 @@ pub fn run(launch: &AcceptanceLaunch) -> Result<(), String> {
                 audited_revision: None,
                 own_titlebar,
                 traffic_lights: None,
+                on_commit,
             });
             let weak = root.downgrade();
             window.defer(cx, move |window, cx| {

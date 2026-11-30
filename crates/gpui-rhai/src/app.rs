@@ -2497,6 +2497,10 @@ pub struct ScriptView {
     theme_token_overrides: ThemeTokenOverrides,
     execution_policy: ScriptExecutionPolicy,
     accept_file_drops: bool,
+    #[cfg(feature = "experimental-backend")]
+    experimental_script_backend: Option<Rc<dyn crate::ExperimentalScriptBackend>>,
+    #[cfg(feature = "grain-backend")]
+    grain_modules: bool,
 }
 
 impl ScriptView {
@@ -2519,6 +2523,10 @@ impl ScriptView {
             theme_token_overrides: ThemeTokenOverrides::default(),
             execution_policy: ScriptExecutionPolicy::default(),
             accept_file_drops: false,
+            #[cfg(feature = "experimental-backend")]
+            experimental_script_backend: None,
+            #[cfg(feature = "grain-backend")]
+            grain_modules: false,
         }
     }
 
@@ -2579,6 +2587,25 @@ impl ScriptView {
     #[must_use]
     pub const fn accept_file_drops(mut self, accept: bool) -> Self {
         self.accept_file_drops = accept;
+        self
+    }
+
+    /// Install an opt-in experimental script execution backend before compiling.
+    #[cfg(feature = "experimental-backend")]
+    #[must_use]
+    pub fn experimental_script_backend(
+        mut self,
+        backend: Rc<dyn crate::ExperimentalScriptBackend>,
+    ) -> Self {
+        self.experimental_script_backend = Some(backend);
+        self
+    }
+
+    /// Evaluate imported modules through Rhai Grain before compiling the entry script.
+    #[cfg(feature = "grain-backend")]
+    #[must_use]
+    pub const fn grain_modules(mut self, enabled: bool) -> Self {
+        self.grain_modules = enabled;
         self
     }
 
@@ -2832,6 +2859,7 @@ impl ScriptView {
         let extensions = Rc::new(std::mem::take(&mut self.extensions));
         let mut engine = RuntimeEngine::new();
         self.execution_policy.apply(&mut engine);
+        self.apply_experimental_backend(&mut engine);
         configure_extension_engine(&extensions, &mut engine).map_err(ScriptViewError::Extension)?;
         let theme_layers = file_theme_layers(
             engine.engine(),
@@ -2846,8 +2874,15 @@ impl ScriptView {
         crate::validate_font_sources(&fonts)?;
         let manifest = load_file_manifest(&ui_root, &entry)?;
         let (module_cache, compiled) = engine.with_program_preparation(|engine| {
-            let module_cache =
-                configure_file_modules(engine, &ui_root, &entry, &theme_path, &style_path)?;
+            let module_cache = configure_file_modules(
+                engine,
+                &ui_root,
+                &entry,
+                &theme_path,
+                &style_path,
+                #[cfg(feature = "grain-backend")]
+                self.grain_modules,
+            )?;
             let compiled =
                 engine.compile_self_contained_named(&entry.to_string_lossy(), &source)?;
             Ok::<_, ScriptViewError>((module_cache, compiled))
@@ -2906,6 +2941,29 @@ impl ScriptView {
         })
     }
 
+    #[cfg_attr(
+        not(feature = "experimental-backend"),
+        allow(unused_variables, clippy::unused_self)
+    )]
+    fn apply_experimental_backend(&self, engine: &mut RuntimeEngine) {
+        #[cfg(feature = "experimental-backend")]
+        if let Some(backend) = self.experimental_script_backend.clone() {
+            engine.set_experimental_script_backend(Some(backend));
+        }
+    }
+
+    #[cfg_attr(not(feature = "grain-backend"), allow(clippy::unused_self))]
+    fn configure_module_resolver(
+        &self,
+        resolver: RestrictedModuleResolver,
+    ) -> RestrictedModuleResolver {
+        #[cfg(feature = "grain-backend")]
+        if self.grain_modules {
+            return resolver.with_grain();
+        }
+        resolver
+    }
+
     fn prepare_sources(
         mut self,
         sources: UiSources,
@@ -2916,6 +2974,7 @@ impl ScriptView {
         let extensions = Rc::new(std::mem::take(&mut self.extensions));
         let mut engine = RuntimeEngine::new();
         self.execution_policy.apply(&mut engine);
+        self.apply_experimental_backend(&mut engine);
         configure_extension_engine(&extensions, &mut engine).map_err(ScriptViewError::Extension)?;
         let theme_layers = embedded_theme_layers(
             engine.engine(),
@@ -2928,7 +2987,9 @@ impl ScriptView {
             &sources.theme_source,
             &theme_layers,
         )?;
-        engine.set_module_resolver(RestrictedModuleResolver::from_source(&sources.scripts)?);
+        let resolver = self
+            .configure_module_resolver(RestrictedModuleResolver::from_source(&sources.scripts)?);
+        engine.set_module_resolver(resolver);
         let compiled = engine.with_program_preparation(|engine| {
             preload_component_modules(engine, sources.scripts.module_ids())?;
             engine
@@ -3141,14 +3202,20 @@ fn configure_file_modules(
     entry: &Path,
     theme: &Path,
     styles: &Path,
+    #[cfg(feature = "grain-backend")] grain_modules: bool,
 ) -> Result<ModuleCompileCache, ScriptViewError> {
     let modules = discover_modules(root, entry, theme, styles)?;
     let source = FileScriptSource::new(root, modules)?;
     let mut cache = ModuleCompileCache::new();
     cache.refresh(engine.engine(), &source, source.module_ids())?;
-    engine.set_module_resolver(RestrictedModuleResolver::from_source_with_cache(
-        &source, &cache,
-    )?);
+    let resolver = RestrictedModuleResolver::from_source_with_cache(&source, &cache)?;
+    #[cfg(feature = "grain-backend")]
+    let resolver = if grain_modules {
+        resolver.with_grain()
+    } else {
+        resolver
+    };
+    engine.set_module_resolver(resolver);
     preload_component_modules(engine, source.module_ids())?;
     Ok(cache)
 }

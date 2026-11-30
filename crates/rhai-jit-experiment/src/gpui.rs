@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui_rhai::{ExperimentalCompiledScript, ExperimentalScriptBackend};
 use rhai::grain::{Compiler, FunctionExecutor, Program, Vm};
-use rhai::{AST, Dynamic, Engine, EvalAltResult, Scope, Shared};
+use rhai::{AST, Dynamic, Engine, EvalAltResult, Module, Scope, Shared};
 
 /// Compile named script entries to Grain and optionally install a function executor.
 #[derive(Clone, Default)]
@@ -44,11 +44,17 @@ impl ExperimentalScriptBackend for GrainScriptBackend {
     }
 
     fn compile(&self, ast: &AST) -> Rc<dyn ExperimentalCompiledScript> {
-        Rc::new(CompiledGrainScript(Compiler::new().compile(ast)))
+        Rc::new(CompiledGrainScript {
+            program: Compiler::new().compile(ast),
+            lib: ast.shared_lib().clone(),
+        })
     }
 }
 
-struct CompiledGrainScript(Program<'static>);
+struct CompiledGrainScript {
+    program: Program<'static>,
+    lib: Shared<Module>,
+}
 
 impl ExperimentalCompiledScript for CompiledGrainScript {
     fn call_fn(
@@ -57,6 +63,14 @@ impl ExperimentalCompiledScript for CompiledGrainScript {
         name: &str,
         args: Vec<Dynamic>,
     ) -> Result<Dynamic, Box<EvalAltResult>> {
-        Vm::new(engine).call_fn(&mut Scope::new(), &self.0, name, args)
+        let mut global = engine.new_global_runtime_state();
+        // `Vm::call_fn` does not stack the entry AST library unless the Grain
+        // compiler fell back to AST walking. Seed `global.lib[0]` with the
+        // entry library so lexical `Fn("...")` callbacks, array `.sort`/`.map`
+        // closures, and `capture_entry_retained` resolve entry functions.
+        if !self.lib.is_empty() {
+            global.lib.push(self.lib.clone());
+        }
+        Vm::with_global_state(engine, global).call_fn(&mut Scope::new(), &self.program, name, args)
     }
 }

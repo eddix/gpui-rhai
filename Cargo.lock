@@ -5550,6 +5550,7 @@ version = "0.4.3"
 dependencies = [
  "dynasmrt",
  "gpui-rhai",
+ "gpui-rhai-cli",
  "rhai",
  "thiserror 2.0.20",
 ]
