@@ -721,8 +721,7 @@ impl PointerPayloadContext {
                         let (window_x, window_y) = window?;
                         let transform = self
                             .node
-                            .map(|node| self.geometry.canvas_transform(node))
-                            .unwrap_or_default();
+                            .map_or_default(|node| self.geometry.canvas_transform(node));
                         scene.hit_test_presented(
                             window_x - geometry.visual.x,
                             window_y - geometry.visual.y,
@@ -3759,8 +3758,7 @@ fn render_island_boundary<C: ColorResolver>(
         .focus_path
         .iter()
         .position(|node| *node == id)
-        .map(|position| environment.focus_path[..=position].to_vec())
-        .unwrap_or_default();
+        .map_or_default(|position| environment.focus_path[..=position].to_vec());
     let capture = crate::island::IslandCapture {
         node: node.clone(),
         root: id,
@@ -4449,23 +4447,21 @@ impl RetainedChildIds {
         Self {
             tree: tree
                 .and_then(|tree| tree.node(parent))
-                .map(|node| {
+                .map_or_default(|node| {
                     node.children()
                         .filter(in_group)
                         .map(crate::RetainedChildLink::node)
                         .collect()
-                })
-                .unwrap_or_default(),
+                }),
             links: links
                 .and_then(|links| links.get(&parent))
-                .map(|children| {
+                .map_or_default(|children| {
                     children
                         .iter()
                         .filter(in_group)
                         .map(crate::RetainedChildLink::node)
                         .collect()
-                })
-                .unwrap_or_default(),
+                }),
         }
     }
 
@@ -5605,19 +5601,17 @@ fn native_virtual_collection_element<C: ColorResolver>(
     path: &str,
     retained_id: Option<NodeId>,
 ) -> VirtualListEntityElement {
-    let retained_roots: BTreeMap<String, NodeId> = retained_id
-        .map(|node| {
-            retained_children(environment.retained, environment.retained_links, node)
-                .into_iter()
-                .filter(|child| child.group() == "items")
-                .zip(spec.realized.keys())
-                .filter_map(|(child, index)| {
-                    crate::virtual_list_element::collection_item_key(spec, *index)
-                        .map(|key| (format!("item:{key}"), child.node()))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
+    let retained_roots: BTreeMap<String, NodeId> = retained_id.map_or_default(|node| {
+        retained_children(environment.retained, environment.retained_links, node)
+            .into_iter()
+            .filter(|child| child.group() == "items")
+            .zip(spec.realized.keys())
+            .filter_map(|(child, index)| {
+                crate::virtual_list_element::collection_item_key(spec, *index)
+                    .map(|key| (format!("item:{key}"), child.node()))
+            })
+            .collect()
+    });
     let runtime = owned_slot_runtime(environment, path, retained_roots);
     VirtualListEntityElement::new_collection(
         path,

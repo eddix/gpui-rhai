@@ -274,7 +274,7 @@ jobs:
   # changing the repository settings. A job skipped by its own `if` passes.
   ci-ok:
     if: always()
-    needs: [portable, native, fast, release, apps, stable]
+    needs: [portable, grain-jit, native, fast, release, apps, stable]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

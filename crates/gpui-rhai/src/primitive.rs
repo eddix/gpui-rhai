@@ -2177,8 +2177,7 @@ impl RenderOnce for RegisteredPrimitiveElement {
                 .borrow()
                 .entries
                 .get(&self.node.primitive)
-                .map(|entry| entry.descriptor.events.clone())
-                .unwrap_or_default(),
+                .map_or_default(|entry| entry.descriptor.events.clone()),
             callbacks,
             dispatcher: self.runtime.dispatcher,
             interactions: self.runtime.interactions,

@@ -398,6 +398,20 @@ impl ScriptCallback {
 }
 
 impl CompiledUi {
+    /// Bind an optional executor to one immutable compiled generation.
+    fn new(
+        ast: AST,
+        generation: ScriptGeneration,
+        #[cfg(feature = "experimental-backend")] backend: Option<&dyn ExperimentalScriptBackend>,
+    ) -> Self {
+        Self {
+            #[cfg(feature = "experimental-backend")]
+            backend: backend.map(|backend| backend.compile(&ast)),
+            ast,
+            generation,
+        }
+    }
+
     #[must_use]
     pub fn generation(&self) -> ScriptGeneration {
         self.generation
@@ -1070,7 +1084,12 @@ impl RuntimeEngine {
             .map_err(|error| RuntimeError::Compile(explain_keyword_name(source, error).into()))?;
         validate_runtime_ast(&ast)?;
         ast.set_source(source_name);
-        Ok(self.finish_compiled(ast, generation))
+        Ok(CompiledUi::new(
+            ast,
+            generation,
+            #[cfg(feature = "experimental-backend")]
+            self.experimental_backend.as_deref(),
+        ))
     }
 
     /// Select an alternate executor for subsequently compiled generations.
@@ -1089,21 +1108,6 @@ impl RuntimeEngine {
             backend.configure_engine(&mut self.engine, true);
         }
         self.experimental_backend = backend;
-    }
-
-    /// Bind an optional executor to one immutable compiled generation.
-    fn finish_compiled(&self, ast: AST, generation: ScriptGeneration) -> CompiledUi {
-        #[cfg(feature = "experimental-backend")]
-        let backend = self
-            .experimental_backend
-            .as_ref()
-            .map(|backend| backend.compile(&ast));
-        CompiledUi {
-            ast,
-            generation,
-            #[cfg(feature = "experimental-backend")]
-            backend,
-        }
     }
 
     /// Compile source while eagerly resolving and embedding literal imports.
@@ -1138,7 +1142,12 @@ impl RuntimeEngine {
         validate_literal_imports(&ast)?;
         validate_runtime_ast(&ast)?;
         ast.set_source(source_name);
-        Ok(self.finish_compiled(ast, generation))
+        Ok(CompiledUi::new(
+            ast,
+            generation,
+            #[cfg(feature = "experimental-backend")]
+            self.experimental_backend.as_deref(),
+        ))
     }
 
     pub fn set_module_resolver(&mut self, resolver: impl ModuleResolver + 'static) {
@@ -5187,8 +5196,7 @@ fn component_part_styles(props: &Map) -> BTreeMap<String, crate::Style> {
     props
         .get("part_styles")
         .filter(|value| value.is::<Map>())
-        .map(Dynamic::clone_cast::<Map>)
-        .unwrap_or_default()
+        .map_or_default(Dynamic::clone_cast::<Map>)
         .into_iter()
         .filter_map(|(name, value)| {
             value
