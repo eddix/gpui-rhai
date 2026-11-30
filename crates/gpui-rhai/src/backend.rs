@@ -22,6 +22,32 @@ pub(crate) trait ExecutionBackend {
 
 pub(crate) struct AstInterpreter;
 
+/// Opt-in executor factory using only types from official Rhai.
+#[cfg(feature = "experimental-backend")]
+pub trait ExperimentalScriptBackend {
+    /// Install or clear engine-wide hooks before compiling a generation.
+    fn configure_engine(&self, engine: &mut Engine, enabled: bool);
+
+    /// Compile an immutable script generation for this backend.
+    fn compile(&self, ast: &AST) -> std::rc::Rc<dyn ExperimentalCompiledScript>;
+}
+
+/// Alternate executor bound to one compiled script generation.
+#[cfg(feature = "experimental-backend")]
+pub trait ExperimentalCompiledScript {
+    /// Execute a named function with the supplied arguments.
+    ///
+    /// # Errors
+    ///
+    /// Returns the original script/runtime error if evaluation fails.
+    fn call_fn(
+        &self,
+        engine: &Engine,
+        name: &str,
+        args: Vec<rhai::Dynamic>,
+    ) -> Result<rhai::Dynamic, Box<EvalAltResult>>;
+}
+
 impl ExecutionBackend for AstInterpreter {
     type Program = AST;
 

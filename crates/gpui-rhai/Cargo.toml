@@ -20,6 +20,7 @@ gpui-fast = ["dep:gpui-fast", "dep:gpui-fast-platform"]
 charts = []
 dev-reload = ["dep:notify"]
 grain-backend = ["rhai/grain"]
+experimental-backend = []
 # `gpui_rhai::offscreen`, for an application's `examples/shot.rs`: the one
 # that matches the backend, only in `[dev-dependencies]`, since it turns on
 # GPUI's `test-support`. One feature per fork rather than weak `gpui?/...`

@@ -94,13 +94,30 @@ jobs:
           cargo doc -p gpui-rhai-cli --lib --no-deps
       - name: Package crates
         run: |
-          cargo package -p gpui-rhai
+          cargo package -p gpui-rhai --features experimental-backend,grain-backend
           cargo package -p gpui-rhai-registry
           # Full verification becomes possible after the two dependencies enter
           # the crates.io index; workspace checks validate their local graph.
           cargo package -p gpui-rhai-cli --no-verify \
             --config 'patch.crates-io.gpui-rhai.path="crates/gpui-rhai"' \
             --config 'patch.crates-io.gpui-rhai-registry.path="registry"'
+
+  grain-jit:
+    if: github.event_name != 'schedule'
+    runs-on: macos-15
+    timeout-minutes: 30
+    env: *cargo-env
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.99.0
+          components: clippy
+      - *sccache
+      - name: Clippy for the Grain adapter and native tier
+        run: cargo clippy --locked -p rhai-jit-experiment --features gpui-adapter --all-targets -- -D warnings
+      - name: Run Grain JIT integration tests on AArch64
+        run: cargo test --locked -p rhai-jit-experiment --features gpui-adapter
 
   # GPUI's test-support window against the official components.
   native:
